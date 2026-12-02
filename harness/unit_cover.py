@@ -73,7 +73,7 @@ new rl(`rho:registry:lookup`), rootCh, afCh, ac, oCh, wdCh, pCh, ret,
   }}
 }}
 """
-    return one(term, key="sender")
+    return one(term, key="sender", phlo_limit=8_000_000)
 
 
 def main() -> int:

@@ -12,6 +12,7 @@ BUILD = ROOT / "contracts" / "build"
 ALLOWED = {
     "__ROOT_URI__",
     "__RCASH_ROOT_URI__",
+    "__SURE_ROOT_URI__",
     "__PLATFORM_OWNER__",
     "__ADMINS__",
     "__THRESHOLD__",

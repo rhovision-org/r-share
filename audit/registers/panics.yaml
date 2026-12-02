@@ -14,6 +14,8 @@ register_guards:
   count: 1
 - file: 04_remedy.rho
   count: 1
+- file: 05_sure.rho
+  count: 1
 - file: 10_provider.rho
   count: 1
 - file: 13_unit.rho
@@ -53,22 +55,10 @@ sites:
   rationale: "aborts a partial purse, slot or state movement and relies on deploy rollback"
 - id: PA-002
   file: 15_bond.rho
-  contract: bondPaySequence
+  contract: bondPayDistribution
   ordinal: 1
   classification: rollback_after_value_move
-  rationale: "aborts a partial purse, slot or state movement and relies on deploy rollback"
-- id: PA-003
-  file: 15_bond.rho
-  contract: bondPaySequence
-  ordinal: 2
-  classification: rollback_after_value_move
-  rationale: "aborts a partial purse, slot or state movement and relies on deploy rollback"
-- id: PA-004
-  file: 15_bond.rho
-  contract: bondPaySequence
-  ordinal: 3
-  classification: rollback_after_value_move
-  rationale: "aborts a partial purse, slot or state movement and relies on deploy rollback"
+  rationale: "aborts a partial purse movement when the Distribution run refuses; deploy rollback restores the Bond"
 - id: PA-005
   file: 15_bond.rho
   contract: BondFactory

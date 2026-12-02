@@ -1560,3 +1560,55 @@ hazards:
   owner: cover
   evidence:
   - contracts/src/deploy/32_cover_pool.rho
+- id: HZ-064
+  node: N20
+  arm: 'Bond@"pay"'
+  guide_word: other_than
+  parameter: r-sure settlement availability
+  deviation: a missing or refusing r-sure Root/factory halts every new-bond payout and refund
+  causes:
+  - Bond resolves component:sure-adapter at pay time
+  - DistributionFactory or Distribution run refuses or is unavailable
+  consequences:
+    on_chain: no value moves; the settle deploy rolls back and the booking stays retryable
+    operational: refunds wait for r-sure to be restored or the adapter repointed
+    safety: none
+  severity: S2
+  likelihood: L2
+  risk: medium
+  controls: installer preflight verifies the r-sure manifest/components and the shared r-cash Root; SureAdapter health suite; 2-of-3 setSureRoot; v2 Bonds keep v2 payout code
+  findings: []
+  tests:
+  - T-SURE-ADAPTER
+  - T-BOND-DISTRIBUTION
+  lean: sureRootPinned
+  disposition: mitigate
+  owner: settlement
+  evidence:
+  - contracts/src/deploy/05_sure.rho
+  - contracts/src/deploy/15_bond.rho
+- id: HZ-065
+  node: N21
+  arm: 'Bond@"pay"'
+  guide_word: late
+  parameter: plan sum
+  deviation: removing the bucket-sum check lets Distribution's last bucket absorb an unplanned shortfall
+  causes:
+  - Distribution always assigns base - paid to the last plan entry
+  - a plan built from buckets that sum below the expected total
+  consequences:
+    on_chain: the last payee is overpaid by the shortfall
+    operational: reconciliation mismatch
+    safety: none
+  severity: S2
+  likelihood: L1
+  risk: medium
+  controls: bondSum still requires the bucket sum to equal the expected total before bondPlan runs
+  findings: []
+  tests:
+  - T-BOND-DISTRIBUTION
+  lean: pay_once
+  disposition: mitigate
+  owner: settlement
+  evidence:
+  - contracts/src/deploy/15_bond.rho

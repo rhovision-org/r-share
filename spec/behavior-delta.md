@@ -11,7 +11,8 @@ refusals must match the R0 baseline exactly.
 | Unit pause | `ListingContract.acquire` refuses `"unit paused"`; release and confirm still work for existing holds | `unit_pause` (passing) |
 | Contiguity | `contiguous` is enforced from the terms flag for every kind, not hardcoded to lodging | enforced in `Terms.scheduleOk`; no dedicated case |
 | Component keys | `component:policy` alias is removed; `component:remedy` remains; `component:listing-contract-factory` and `component:booking-factory` are removed or repointed | `unit_root` keys (passing) |
-| Bond refusals | Bond `"closed"`/`"not holder"` are mapped to the booking's documented refusal strings at the BookingContract boundary | not implemented (no dedicated suite) |
+| Bond refusals | Bond `"closed"` is a booking refusal `"closed"`; `"not holder"`, `"amount"` and a missing/refusing r-sure adapter roll the deploy back | `unit_bond_distribution`, `unit_bond_refusals` |
+| Settlement route | Bond keeps custody, token, expected and sum guards; the payout waterfall is `DistributionFactory("create")` + `Distribution("run")` via `component:sure-adapter`; payee amounts and terminal status are unchanged | `unit_bond_distribution`, `unit_conservation`, `unit_settle_release` |
 | Slot lookup fallback | The per-slot contracts and the `slotCaps` fallback are removed; slots are data in the per-listing allocator cell | `unit_allocator` (passing) |
 
 The 16-suite campaign in `docs/reference/verification.md` is the executed set. The other

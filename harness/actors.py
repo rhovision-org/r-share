@@ -278,3 +278,12 @@ def rcash_root_uri() -> str:
                       / "configs" / "devnet.json").read_text())
     manifest = configured_manifest(cfg["rcash_manifest"])
     return json.loads(manifest.read_text())["root_uri"]
+
+
+def sure_root_uri() -> str:
+    import sure_paths
+
+    cfg = json.loads((Path(__file__).resolve().parent.parent
+                      / "configs" / "devnet.json").read_text())
+    manifest = sure_paths.configured_manifest(cfg.get("sure_manifest"))
+    return json.loads(manifest.read_text())["root_uri"]

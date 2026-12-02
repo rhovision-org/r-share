@@ -96,8 +96,10 @@ unit carries the listing price.
 {"paid": Bool, "expected": Int, "remaining": Int}
 ```
 
-The Bond owns the ERTP purse and the settle token in its closure. One `pay` is terminal; a
-second `pay` refuses `"closed"`.
+The Bond owns the ERTP purse and the settle token in its closure. `pay` checks the token,
+the expected total and the bucket sum, then builds an account-only plan and calls r-sure
+`DistributionFactory("create")` + `Distribution("run")` through `component:sure-adapter`.
+One `pay` is terminal; a second `pay` refuses `"closed"`. The Bond state shape is unchanged.
 
 ## Ticket
 
@@ -144,6 +146,15 @@ before paying.
 ```
 {"rcashRootUri", "minVersion", "platformOwnerId", "assets", "nonce"}
 ```
+
+## SureAdapter state
+
+```
+{"sureRootUri", "minVersion", "nonce"}
+```
+
+The adapter stores no r-sure state. Every call resolves the requested component from the
+configured r-sure Root at entry.
 
 ## Root entry
 

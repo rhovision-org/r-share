@@ -9,6 +9,9 @@
    every operation. When cover is enabled, the closed set also includes every cover pool
    purse and provider/platform reserve sub-ledger; premiums and claim payouts conserve.
 5. A terminal booking's settlement buckets sum to `rent + deposit`.
+5a. The Bond builds the r-sure `Distribution` plan from those buckets and requires their sum
+    to equal the expected total before `Distribution.run`; the last-bucket remainder is
+    therefore zero and no payee is inflated by a short plan.
 6. A slot is confirmed or released only for the release token that holds it. Release is a
    cleanup: it frees every requested slot the token still owns and ignores reclaimed keys.
 7. A booking's `rent` equals the sum of each booked unit's `pricePerSlot` times its slot

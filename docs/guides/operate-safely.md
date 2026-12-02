@@ -39,6 +39,19 @@ service. This chapter is the minimum checklist; it is not legal, financial or sa
 - The asset allowlist starts at `REV`. Verify any other issuer before enabling it.
 - A settlement to a missing account fails; do not delist a provider with an open escrow.
 
+## Settlement adapter
+
+- Confirm `SureAdapter("health")` resolves the r-sure distribution factory, payments,
+  admin, clock, syndicate book, line factory, policy factory, `suremath` and risk book.
+- r-share and r-sure must resolve the same r-cash Root; the installer checks this and
+  refuses a mismatch.
+- r-sure's `pauseAll` does **not** stop `Distribution.run` or `Line.pay`. Use r-share's
+  booking pause, which gates the GuestLedger.
+- `SureAdapter("admin", ... "setSureRoot", ...)` is 2-of-3 gated and repoints all new
+  settlement. Treat it like `Payments("setRcashRoot")`.
+- A missing or refusing r-sure settlement adapter rolls the whole settle deploy back; the
+  booking stays retryable. v2 Bonds keep their v2 payout code.
+
 ## Known limits
 
 - **Hold squatting.** A free hold requires no payment. Anyone can hold a slot until

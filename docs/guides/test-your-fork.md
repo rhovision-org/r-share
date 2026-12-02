@@ -32,8 +32,9 @@ A fork that changes a contract must run `make build` and commit the regenerated
 make parse-check
 ```
 
-This renders the install terms with placeholder admins, an r-cash root and a platform owner,
-then parses every built and rendered term with `rchain_rholang::parser::parse` from
+This renders the install terms with placeholder admins, an r-cash root, an r-sure root and a
+platform owner, then parses every built and rendered term with
+`rchain_rholang::parser::parse` from
 `RCHAIN_RUST_DIR` (default `../RNodeRust`). The node parser enforces a depth limit of 128
 and rejects unary `!`, bare-variable sends (`state!s` must be `state!(s)`), and `select`-like
 constructs. Render output is in `.devnet/rendered/`.
@@ -51,7 +52,7 @@ book. No plugins.
 ## 4. Behavioural suites
 
 ```sh
-make devnet-up rcash-keys rcash-bootstrap keys install
+make devnet-up rcash-keys rcash-bootstrap sure-keys sure-install keys install
 make unit-all
 ```
 

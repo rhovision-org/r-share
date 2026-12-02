@@ -9,5 +9,7 @@
   "state": ".devnet/rshare-install.json",
   "manifest": "deployments/devnet.json",
   "rcash_manifest": "../Rholphin/deployments/devnet-v4.json",
-  "rcash_state": "../Rholphin/.devnet/v3-install.json"
+  "rcash_state": "../Rholphin/.devnet/v3-install.json",
+  "sure_manifest": "../RSure/deployments/devnet.json",
+  "sure_state": "../RSure/.devnet/rsure-install.json"
 }

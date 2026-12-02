@@ -58,6 +58,9 @@ structure Boundary where
   confirmAuthorizationTie : Bool
   holdProbeObservesListing : Bool
   holdRefundAfterWindowForfeits : Bool
+  sureDistributionAtomic : Bool
+  sureRootPinned : Bool
+  crossRootAccountsAgree : Bool
 
 def boundary : Boundary :=
   { providerActiveCheckedByLedger := true
@@ -78,7 +81,10 @@ def boundary : Boundary :=
     bondFactoryIssued := true
     confirmAuthorizationTie := true
     holdProbeObservesListing := true
-    holdRefundAfterWindowForfeits := true }
+    holdRefundAfterWindowForfeits := true
+    sureDistributionAtomic := true
+    sureRootPinned := true
+    crossRootAccountsAgree := true }
 
 /-- A caller can hold free slots without a booking; the hold is bounded by the unit's
 `maxHoldBlocks`, so the grief is temporary. The hold deposit and the funded-booking

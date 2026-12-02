@@ -1,0 +1,270 @@
+// SureAdapter: the r-sure Root adapter. Resolves r-sure components cross-Root.
+// It deploys no r-sure code; it stores the r-sure Root URI and resolves from it.
+// Placeholders: __ROOT_URI__, __SURE_ROOT_URI__.
+new
+  SureAdapter, sureState,
+  rl(`rho:registry:lookup`),
+  rs(`rho:registry:insertArbitrary`),
+  deployerId(`rho:rchain:deployerId`),
+  deployId(`rho:rchain:deployId`),
+  rootCh, c, ack,
+  sureResolveUri, sureShareResolve, sureComponent, sureHealthKeys, adminGuard,
+  resolveComponent
+in {
+  // @@INLINE:lib/Resolve.rho@@
+
+  // @@INLINE:lib/AdminGuard.rho@@
+
+  contract sureResolveUri(@key, ret) = {
+    for (@s <<- sureState) {
+      new rCh, Root, kCh in {
+        rl!(s.get("sureRootUri"), *rCh) |
+        for (Root <- rCh) {
+          Root!("resolve", key, s.get("minVersion"), *kCh) |
+          for (@r <- kCh) {
+            match r {
+              (true, uri, version) => { ret!((true, uri, version)) }
+              _ => { ret!((false, "sure unavailable", key)) }
+            }
+          }
+        }
+      }
+    }
+  } |
+
+  contract sureShareResolve(@key, ret) = {
+    resolveComponent!(key, *ret)
+  } |
+
+  contract sureComponent(@key, ret) = {
+    new uCh in {
+      sureResolveUri!(key, *uCh) |
+      for (@u <- uCh) {
+        match u {
+          (true, uri, _) => {
+            new cCh in {
+              rl!(uri, *cCh) |
+              for (C <- cCh) { ret!((true, *C)) }
+            }
+          }
+          _ => { ret!(u) }
+        }
+      }
+    }
+  } |
+
+  contract sureHealthKeys(@keys, @i, @acc, ret) = {
+    if (i >= keys.length()) {
+      ret!((true, acc))
+    } else {
+      match keys.nth(i) {
+        key => {
+          new uCh in {
+            sureResolveUri!(key, *uCh) |
+            for (@u <- uCh) {
+              match u {
+                (true, _, version) => {
+                  sureHealthKeys!(keys, i + 1, acc.set(key, version), *ret)
+                }
+                _ => { ret!(u) }
+              }
+            }
+          }
+        }
+      }
+    }
+  } |
+
+  contract SureAdapter(@"resolve", @key, ret) = {
+    sureComponent!(key, *ret)
+  } |
+
+  contract SureAdapter(@"uri", @key, ret) = {
+    sureResolveUri!(key, *ret)
+  } |
+
+  contract SureAdapter(@"loadedPremium", @expectedLoss, @varianceBps,
+                       @loadBps, ret) = {
+    new mCh in {
+      sureComponent!("component:suremath", *mCh) |
+      for (@m <- mCh) {
+        match m {
+          (true, SureMath) => {
+            @SureMath!("loadedPremium", expectedLoss, varianceBps, loadBps,
+                       *ret)
+          }
+          _ => { ret!(m) }
+        }
+      }
+    }
+  } |
+
+  contract SureAdapter(@"varianceGap", @engineeringBps, @insurerBps,
+                       @toleranceBps, ret) = {
+    new mCh in {
+      sureComponent!("component:suremath", *mCh) |
+      for (@m <- mCh) {
+        match m {
+          (true, SureMath) => {
+            @SureMath!("varianceGap", engineeringBps, insurerBps,
+                       toleranceBps, *ret)
+          }
+          _ => { ret!(m) }
+        }
+      }
+    }
+  } |
+
+  contract SureAdapter(@"solvencyStats", @capital, @committed, @written,
+                       @solvencyBps, ret) = {
+    new mCh in {
+      sureComponent!("component:suremath", *mCh) |
+      for (@m <- mCh) {
+        match m {
+          (true, SureMath) => {
+            @SureMath!("solvencyStats", capital, committed, written,
+                       solvencyBps, *ret)
+          }
+          _ => { ret!(m) }
+        }
+      }
+    }
+  } |
+
+  contract SureAdapter(@"requiredSolvency", @varianceBps, @floorBps, ret) = {
+    new mCh in {
+      sureComponent!("component:suremath", *mCh) |
+      for (@m <- mCh) {
+        match m {
+          (true, SureMath) => {
+            @SureMath!("requiredSolvency", varianceBps, floorBps, *ret)
+          }
+          _ => { ret!(m) }
+        }
+      }
+    }
+  } |
+
+  contract SureAdapter(@"health", ret) = {
+    sureHealthKeys!([
+      "component:distribution-factory",
+      "component:payments",
+      "component:admin",
+      "component:clock",
+      "component:syndicate-book",
+      "component:line-factory",
+      "component:policy-factory",
+      "component:suremath",
+      "component:risk-book"
+    ], 0, {}, *ret)
+  } |
+
+  contract SureAdapter(@"paused", ret) = {
+    new uCh, aCh in {
+      sureResolveUri!("component:admin", *uCh) |
+      for (@u <- uCh) {
+        match u {
+          (true, uri, _) => {
+            rl!(uri, *aCh) |
+            for (SureAdmin <- aCh) {
+              SureAdmin!("isPaused", *ret)
+            }
+          }
+          _ => { ret!(u) }
+        }
+      }
+    }
+  } |
+
+  contract SureAdapter(@"admin", @nonce, @action, @args, @sigs, ret) = {
+    for (@s <- sureState) {
+      if (nonce <= s.get("nonce")) {
+        sureState!(s) | ret!((false, "replay"))
+      } else {
+        new uCh in {
+          sureShareResolve!("component:admin", *uCh) |
+          for (@u <- uCh) {
+            match u {
+              (true, ShareAdmin) => {
+                new kCh in {
+                  @ShareAdmin!("keys", *kCh) |
+                  for (@k <- kCh) {
+                    match k {
+                      (true, admins, threshold) => {
+                        new vCh in {
+                          adminGuard!("sure", nonce, action, args, sigs,
+                                       admins, threshold, *vCh) |
+                          for (@v <- vCh) {
+                            match v {
+                              (true, true) => {
+                                match action {
+                                  "setSureRoot" => {
+                                    match args.nth(0) {
+                                      newRoot => {
+                                        sureState!(s.set("sureRootUri", newRoot)
+                                                    .set("nonce", nonce)) |
+                                        ret!((true, Nil))
+                                      }
+                                    }
+                                  }
+                                  "setMinVersion" => {
+                                    match args.nth(0) {
+                                      version => {
+                                        if (version < 1) {
+                                          sureState!(s) |
+                                          ret!((false, "version"))
+                                        } else {
+                                          sureState!(s.set("minVersion", version)
+                                                      .set("nonce", nonce)) |
+                                          ret!((true, Nil))
+                                        }
+                                      }
+                                    }
+                                  }
+                                  _ => {
+                                    sureState!(s) |
+                                    ret!((false, "unknown action"))
+                                  }
+                                }
+                              }
+                              _ => {
+                                sureState!(s) | ret!((false, "below threshold"))
+                              }
+                            }
+                          }
+                        }
+                      }
+                      _ => { sureState!(s) | ret!((false, "admin unavailable")) }
+                    }
+                  }
+                }
+              }
+              _ => { sureState!(s) | ret!((false, "admin unavailable")) }
+            }
+          }
+        }
+      }
+    }
+  } |
+
+  sureState!({
+    "sureRootUri": "__SURE_ROOT_URI__",
+    "minVersion": 1,
+    "nonce": 0
+  }) |
+
+  rl!(`__ROOT_URI__`, *rootCh) |
+  for (Root <- rootCh) {
+    rs!(bundle+{*SureAdapter}, *c) |
+    for (@uri <- c) {
+      Root!("register", "component:sure-adapter", uri, 1, "sure",
+            *deployerId, *ack) |
+      for (@r <- ack) {
+        match r {
+          (true, Nil) => { deployId!([uri]) }
+          _ => { 1/0 }
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 schema: rshare.arms/v1
-total: 174
+total: 183
 arms:
 - component: AdminGuard
   arm: verify
@@ -1567,3 +1567,84 @@ arms:
   lean_target: null
   audit_disposition: unmapped
   rationale: Factory-issued bond index; the booking spawn uses it to reject a caller-supplied fake Bond.
+- component: SureAdapter
+  arm: admin
+  source: contracts/src/deploy/05_sure.rho:113
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.
+- component: SureAdapter
+  arm: health
+  source: contracts/src/deploy/05_sure.rho:82
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.
+- component: SureAdapter
+  arm: paused
+  source: contracts/src/deploy/05_sure.rho:96
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.
+- component: SureAdapter
+  arm: resolve
+  source: contracts/src/deploy/05_sure.rho:61
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.
+- component: SureAdapter
+  arm: uri
+  source: contracts/src/deploy/05_sure.rho:78
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.
+- component: SureAdapter
+  arm: loadedPremium
+  source: contracts/src/deploy/05_sure.rho:93
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.
+- component: SureAdapter
+  arm: requiredSolvency
+  source: contracts/src/deploy/05_sure.rho:145
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.
+- component: SureAdapter
+  arm: solvencyStats
+  source: contracts/src/deploy/05_sure.rho:127
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.
+- component: SureAdapter
+  arm: varianceGap
+  source: contracts/src/deploy/05_sure.rho:110
+  visibility: public
+  flow_rule: null
+  flow_status: unmapped
+  lean_target: null
+  audit_disposition: unmapped
+  rationale: Not in the cornerstone flow manifest; audited as part of the full arm inventory.

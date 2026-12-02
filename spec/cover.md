@@ -2,9 +2,11 @@
 
 > **Status:** Experimental demo. The cover engine is installed only by the explicit
 > `cover-demo` profile; plain escrow is the default safe mode. It uses provider reserves and
-> operator-authorized fixed claim tokens, with r-sure pricing conventions; no r-sure contract
-> is deployed. It is not insurance, not audited and not production-safe. Client types and the
-> platform-funded/guest-paid variants are not implemented.
+> operator-authorized fixed claim tokens. The cross-Root `SureAdapter` is the intended
+> facility-layer boundary to r-sure `Syndicate`/`Line`/`Policy`/`SureMath`/`Distribution`;
+> r-share deploys no r-sure contract into its own Root. It is not insurance, not audited and
+> not production-safe. Client types and the platform-funded/guest-paid variants are not
+> implemented.
 
 ## Purpose
 
@@ -158,6 +160,9 @@ is idempotent.
 
 r-sure is used at the facility layer, not as a per-booking placement:
 
+- Facility solvency and capacity read r-sure `SureMath` (`solvencyStats`,
+  `capacityLimit`, `requiredSolvency`) through `component:sure-adapter`; the pool no longer
+  re-derives the ratio;
 - Facility-level Risk, priced with `SureMath.varianceRate`, `varianceGap` and
   `loadedPremium`, backed by a master policy or pool;
 - r-sure capital/reinsurance for excess-of-loss and aggregate stop-loss above the r-share

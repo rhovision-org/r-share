@@ -56,16 +56,20 @@ reference coverage, then builds the book. No plugins are required.
 make devnet-up       # r-cash devnet on the rholo node, then wait for health
 make rcash-keys      # generate and faucet the r-cash keys
 make rcash-bootstrap # install the r-cash components r-share needs
+make sure-keys       # generate the r-sure keys
+make sure-install    # install r-sure (r-share settlement depends on its Root)
 make keys install    # copy the keys and install r-share
-make unit-all        # all 27 behavioural suites
+make unit-all        # all safe-profile behavioural suites
 ```
 
 `make devnet` delegates to r-cash's Makefile with `RHOLO_DIR` pointing at the node checkout.
-Override `RCASH_DIR` and `RHOLO_DIR` if your layout differs. The installer writes
-`deployments/devnet.json`; the devnet keys live in `.devnet/` and are gitignored.
+Override `RCASH_DIR`, `RSURE_DIR` and `RHOLO_DIR` if your layout differs. r-sure must be
+installed first: the r-share installer resolves `component:distribution-factory` and friends
+from the r-sure Root and refuses a missing Root or a different r-cash Root. The installer
+writes `deployments/devnet.json`; the devnet keys live in `.devnet/` and are gitignored.
 
-All 27 suites are implemented. `make unit-all` runs them and writes
-`deployments/suite-results.json`; an unhealthy devnet reports `not run`, never a pass.
+`make unit-all` runs the safe-profile suites and writes `deployments/suite-results.json`; an
+unhealthy devnet reports `not run`, never a pass.
 
 ## Fork checklist
 
@@ -89,6 +93,8 @@ All 27 suites are implemented. `make unit-all` runs them and writes
 | parse crate build is slow | it is a one-time build under `.devnet/parse-check` |
 | devnet refuses work | the node is degraded; restart the devnet or use a fresh one |
 | `install` cannot find the r-cash manifest | run `make rcash-bootstrap` first |
+| `install` cannot find the r-sure manifest | run `make sure-install` first |
+| `install` refuses a different r-cash Root | point `RSURE_DIR` at the r-sure checkout configured for this chain |
 | keys missing | run `make rcash-keys`, then `make keys` |
 
 > **Where to go deeper.** [Test your fork](test-your-fork.md) is the gate. [Create a listing

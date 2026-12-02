@@ -101,8 +101,43 @@ contract authIsOwner(dId, @ownerId, ret) = {
                   new aCh in {
                     poolAssets!(s, *aCh) |
                     for (@assets <- aCh) {
-                      ret!(assets - amount >= s.get("solvencyBps")
-                        * (s.get("outstanding") - amount) / 10000)
+                      new saCh in {
+                        resolveComponent!("component:sure-adapter", *saCh) |
+                        for (@sa <- saCh) {
+                          match sa {
+                            (true, SureAdapter) => {
+                              new uCh in {
+                                @SureAdapter!("resolve", "component:suremath",
+                                              *uCh) |
+                                for (@u <- uCh) {
+                                  match u {
+                                    (true, SureMath) => {
+                                      new mCh in {
+                                        @SureMath!("solvencyStats",
+                                                   assets - amount,
+                                                   s.get("outstanding") - amount,
+                                                   0, s.get("solvencyBps"),
+                                                   *mCh) |
+                                        for (@m <- mCh) {
+                                          match m {
+                                            (true, stats) => {
+                                              ret!(stats.get(
+                                                "capitalShortfall") == 0)
+                                            }
+                                            _ => { ret!(m) }
+                                          }
+                                        }
+                                      }
+                                    }
+                                    _ => { ret!((false, "sure unavailable")) }
+                                  }
+                                }
+                              }
+                            }
+                            _ => { ret!((false, "sure unavailable")) }
+                          }
+                        }
+                      }
                     }
                   }
                 } |
@@ -495,13 +530,19 @@ contract authIsOwner(dId, @ownerId, ret) = {
                               new okCh in {
                                 poolCanPay!(s, amount, *okCh) |
                                 for (@ok <- okCh) {
-                                  if (ok == false) {
-                                    coverPoolState!(s) |
-                                    retS!((false, "solvency"))
-                                  } else {
-                                    poolPay!(s, entry, policyId, lossId,
-                                             amount, assessed,
-                                             nonCoverRecovery, *retS)
+                                  match ok {
+                                    true => {
+                                      poolPay!(s, entry, policyId, lossId,
+                                               amount, assessed,
+                                               nonCoverRecovery, *retS)
+                                    }
+                                    false => {
+                                      coverPoolState!(s) |
+                                      retS!((false, "solvency"))
+                                    }
+                                    _ => {
+                                      coverPoolState!(s) | retS!(ok)
+                                    }
                                   }
                                 }
                               }
@@ -968,8 +1009,8 @@ contract authIsOwner(dId, @ownerId, ret) = {
                     for (@o <- oCh) {
                       match o {
                         (true, Nil) => {
-                          if (capacity < 1 || solvencyBps < 0
-                              || solvencyBps > 20000 || reserveCap < 0) {
+                          if (capacity < 1 || solvencyBps < 1
+                              || solvencyBps > 10000 || reserveCap < 0) {
                             ret!((false, "config"))
                           } else {
                             for (@s <- coverPoolState) {

@@ -27,6 +27,17 @@ remediation:
   evidence: audit/evidence/2026-11-04-remediation/
   status: devnet-remediated; not production
 
+settlement:
+  label: v3
+  install: fresh isolated devnet with r-sure installed first, then the 16-term safe profile
+  semantics: Bond payout delegated to r-sure Distribution through component:sure-adapter
+  abi:
+    Bond.pay: unchanged
+    Bond.info: unchanged
+    SureAdapter: additive component
+  evidence: deployments/devnet.json (sure_root_uri), suite-results.json
+  status: devnet-verified safe profile; cover facility migration is the next increment
+
 compatibility:
   v1:
     instances: immutable; old listings, bookings, ledgers and provider records
@@ -34,15 +45,20 @@ compatibility:
   v2:
     instances: new listings, bookings, ledgers and provider records
     claim: P0/P1 fixed, covered by the remediation suites
-  migration: clean v2 install; no in-place state migration in this wave
-  rollback: keep the v1 manifest and Root; switch clients back before v2 state is written;
-            after v2 writes state, use a snapshot restore
+  v3:
+    instances: new Bonds use the Distribution payout; v2 Bonds keep v2 payout code
+    claim: safe profile suites pass on a fresh devnet with r-sure installed
+  migration: clean v3 install; no in-place state migration; the r-sure Root is pinned
+  rollback: keep the v2 manifest and Root; v3 writes only new state; a fresh chain is safest
 
 changed_components:
   - ShareRoot
   - ShareAdmin
   - AdminGuard
   - Payments
+  - SureAdapter
+  - BondFactory
+  - Bond
   - ProviderContract
   - ListingContract
   - BookingContractFactory

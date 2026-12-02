@@ -54,8 +54,9 @@ contracts and the build.
 - Blocks execute deploys sequentially. Deploys do not interleave.
 - `explore-deploy` is read-only and has no block context. Anything reading `rho:block:data`
   must be a signed deploy.
-- Phlo is charged per deploy; a settlement does several resolves and ERTP calls. Budget phlo
-  accordingly.
+- Phlo is charged per deploy; a settlement does several resolves, a Distribution create +
+  run and ERTP calls. The harness default remains 4M phlo and the settlement suites pass at
+  it; budget more if a fork adds payees.
 - `bundle+` is the only bundle mode used for registration. Do not capture a registry-resolved
   capability in a bundle.
 
@@ -80,7 +81,10 @@ term passes 30 KiB, split the factory rather than raise the cap again. The budge
 room for a fork's additions. If a fork pushes a term over 56 KiB, split the
 factory from the instance. r-share keeps the listing factory and the allocator in one term;
 the ledger and booking factories are separate deploy files. It splits by deploy file when
-depth or size requires it (terms, remedy, bond, booking, hold deposit).
+depth or size requires it (terms, remedy, sure adapter, bond, booking, hold deposit).
+`05_sure.rho` is a separate term; `15_bond.rho` grows by the plan builder and the cross-Root
+call but remains well under the cap. The `14` and `23` per-file budgets are unchanged, so the
+settlement change does not consume their headroom.
 
 > **Where to go deeper.** [Concurrency doctrine](../concepts/concurrency-doctrine.md) is the
 > design response. [Test your fork](../guides/test-your-fork.md) runs the gates. [Contract

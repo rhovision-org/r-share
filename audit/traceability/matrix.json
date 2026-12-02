@@ -1,13 +1,13 @@
 {
   "schema": "rshare.traceability/v1",
   "summary": {
-    "arms": 174,
+    "arms": 183,
     "arms_with_flow_rule": 31,
     "arms_with_hazard": 42,
-    "hazards": 63,
+    "hazards": 65,
     "findings": 21,
     "improvements": 23,
-    "tests": 22
+    "tests": 25
   },
   "arms": [
     {
@@ -69,7 +69,9 @@
       "lean_target": "RShare.Bond.pay_once",
       "hazards": [
         "HZ-016",
-        "HZ-029"
+        "HZ-029",
+        "HZ-064",
+        "HZ-065"
       ],
       "findings": [
         "F-016"
@@ -78,8 +80,10 @@
         "R-013"
       ],
       "tests": [
+        "T-BOND-DISTRIBUTION",
         "T-BOND-REFUSAL",
-        "T-FAULT"
+        "T-FAULT",
+        "T-SURE-ADAPTER"
       ]
     },
     {
@@ -2531,6 +2535,123 @@
       "component": "BondFactory",
       "arm": "issued",
       "source": "contracts/src/deploy/15_bond.rho:16",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "admin",
+      "source": "contracts/src/deploy/05_sure.rho:113",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "health",
+      "source": "contracts/src/deploy/05_sure.rho:82",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "paused",
+      "source": "contracts/src/deploy/05_sure.rho:96",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "resolve",
+      "source": "contracts/src/deploy/05_sure.rho:61",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "uri",
+      "source": "contracts/src/deploy/05_sure.rho:78",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "loadedPremium",
+      "source": "contracts/src/deploy/05_sure.rho:93",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "requiredSolvency",
+      "source": "contracts/src/deploy/05_sure.rho:145",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "solvencyStats",
+      "source": "contracts/src/deploy/05_sure.rho:127",
+      "visibility": "public",
+      "flow_rule": null,
+      "flow_status": "unmapped",
+      "lean_target": null,
+      "hazards": [],
+      "findings": [],
+      "improvements": [],
+      "tests": []
+    },
+    {
+      "component": "SureAdapter",
+      "arm": "varianceGap",
+      "source": "contracts/src/deploy/05_sure.rho:110",
       "visibility": "public",
       "flow_rule": null,
       "flow_status": "unmapped",

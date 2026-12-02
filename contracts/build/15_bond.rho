@@ -7,7 +7,7 @@ new
   deployerId(`rho:rchain:deployerId`),
   deployId(`rho:rchain:deployId`),
   rootCh, c, ack,
-  bondPaySequence, bondResolve, bondSum,
+  bondPlan, bondResolve, bondSum,
   resolveComponent
 in {
 contract resolveComponent(@key, ret) = {
@@ -61,60 +61,21 @@ contract resolveComponent(@key, ret) = {
     }
   } |
 
-  contract bondPaySequence(@buckets, @i, @assetId, @escrowPurse, @brand,
-                           bondState, @st, ret) = {
+  contract bondPlan(@buckets, @i, @acc, ret) = {
     if (i >= buckets.length()) {
-      bondState!(st.set("paid", true).set("remaining", 0)) |
-      ret!((true, Nil))
+      ret!((true, acc))
     } else {
       match buckets.nth(i) {
         b => {
           match b.get("amount") {
             amount => {
               if (amount == 0) {
-                bondPaySequence!(buckets, i + 1, assetId, escrowPurse, brand,
-                                 *bondState, st, *ret)
+                bondPlan!(buckets, i + 1, acc, *ret)
               } else {
-                new pCh in {
-                  bondResolve!("component:payments", *pCh) |
-                  for (@p <- pCh) {
-                    match p {
-                      (true, Payments) => {
-                        new fCh in {
-                          @Payments!("depositFacet", b.get("owner"),
-                                     assetId, *fCh) |
-                          for (@f <- fCh) {
-                            match f {
-                              (true, facet) => {
-                                new wCh in {
-                                  @escrowPurse!("withdraw", (brand, amount), *wCh) |
-                                  for (@w <- wCh) {
-                                    match w {
-                                      (true, payment) => {
-                                        new dCh in {
-                                          @facet!("deposit", payment, *dCh) |
-                                          for (@_ <- dCh) {
-                                            bondPaySequence!(buckets, i + 1,
-                                                             assetId, escrowPurse,
-                                                             brand, *bondState,
-                                                             st, *ret)
-                                          }
-                                        }
-                                      }
-                                      _ => { 1/0 }
-                                    }
-                                  }
-                                }
-                              }
-                              _ => { 1/0 }
-                            }
-                          }
-                        }
-                      }
-                      _ => { 1/0 }
-                    }
-                  }
-                }
+                bondPlan!(buckets, i + 1,
+                          acc ++ [{"kind": "account",
+                                   "owner": b.get("owner"),
+                                   "fixed": amount}], *ret)
               }
             }
           }
@@ -125,8 +86,56 @@ contract resolveComponent(@key, ret) = {
 
   contract BondFactory(@"create", @escrowPurse, @brand, @assetId,
                        @expected, settleToken, ret) = {
-    new Bond, bondState, uCh in {
+    new Bond, bondState, uCh, bondPayDistribution in {
       bondState!({"paid": false, "expected": expected, "remaining": expected}) |
+
+      contract bondPayDistribution(@plan, @expected2, settleToken2, ret2) = {
+        new aCh in {
+          bondResolve!("component:sure-adapter", *aCh) |
+          for (@a <- aCh) {
+            match a {
+              (true, SureAdapter) => {
+                new rCh in {
+                  @SureAdapter!("resolve", "component:distribution-factory",
+                                *rCh) |
+                  for (@r <- rCh) {
+                    match r {
+                      (true, DistributionFactory) => {
+                        new cCh in {
+                          @DistributionFactory!("create", escrowPurse, brand,
+                                                assetId, "", expected2, plan,
+                                                *settleToken2, *cCh) |
+                          for (@c <- cCh) {
+                            match c {
+                              (true, distUri) => {
+                                new lCh, dCh in {
+                                  rl!(distUri, *lCh) |
+                                  for (Distribution <- lCh) {
+                                    Distribution!("run", *settleToken2, *dCh) |
+                                    for (@d <- dCh) {
+                                      match d {
+                                        (true, _) => { ret2!((true, Nil)) }
+                                        _ => { 1/0 }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                              _ => { ret2!((false, "distribution")) }
+                            }
+                          }
+                        }
+                      }
+                      _ => { ret2!((false, "sure unavailable")) }
+                    }
+                  }
+                }
+              }
+              _ => { ret2!((false, "sure unavailable")) }
+            }
+          }
+        }
+      } |
 
       contract Bond(@"pay", @buckets, @expected2, settleToken2, ret2) = {
         for (@st <- bondState) {
@@ -147,8 +156,31 @@ contract resolveComponent(@key, ret) = {
                         if (total != expected2) {
                           bondState!(st) | ret2!((false, "amount"))
                         } else {
-                          bondPaySequence!(buckets, 0, assetId, escrowPurse,
-                                           brand, *bondState, st, *ret2)
+                          new planCh in {
+                            bondPlan!(buckets, 0, [], *planCh) |
+                            for (@p <- planCh) {
+                              match p {
+                                (true, plan) => {
+                                  new dCh in {
+                                    bondPayDistribution!(plan, expected2,
+                                                         *settleToken, *dCh) |
+                                    for (@d <- dCh) {
+                                      match d {
+                                        (true, Nil) => {
+                                          bondState!(
+                                            st.set("paid", true)
+                                              .set("remaining", 0)) |
+                                          ret2!((true, Nil))
+                                        }
+                                        _ => { bondState!(st) | ret2!(d) }
+                                      }
+                                    }
+                                  }
+                                }
+                                _ => { bondState!(st) | ret2!(p) }
+                              }
+                            }
+                          }
                         }
                       }
                       _ => { bondState!(st) | ret2!(sum) }

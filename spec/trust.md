@@ -10,9 +10,11 @@
 - **2-of-3 admin/arbiter.** The admin set can pause, delist, rotate and arbitrate within the
   class bounds. It cannot move money outside the remedy table or skip settlement. A
   compromised set can pause the platform and bias a bounded split.
-- **r-cash rail.** Accounts, ERTP payments, deposit facets and the asset resolver are the
-  payment rail. A compromised or unavailable rail can refuse settlement; the booking escrow
-  remains in its Bond.
+- **r-cash rail and r-sure settlement adapter.** Accounts, ERTP payments, deposit facets and
+  the asset resolver are the payment rail. The r-sure Root supplies the Distribution
+  primitive that executes the Bond payout. A compromised or unavailable rail or adapter can
+  refuse settlement; the booking escrow remains in its Bond. The installer requires both
+  Roots to resolve the same r-cash Root.
 
 ## Not trust assumptions
 

@@ -1,8 +1,9 @@
 # Cover pricing
 
-> **Status:** Design. Pins r-sure `c450072` (2026-11-06) and r-gen `c4f8a91`
-> (`kasset.conventions/v1`). The variance rate is a convention, not a calibrated actuarial
-> forecast.
+> **Status:** Design. Pricing reads resolve `component:suremath` / `component:risk-book`
+> through the cross-Root `SureAdapter`; `configs/sure.json` pins the r-sure escrow/ladder
+> commit. r-gen is pinned at `c4f8a91` (`kasset.conventions/v1`). The variance rate is a
+> convention, not a calibrated actuarial forecast.
 
 ## Source of truth
 

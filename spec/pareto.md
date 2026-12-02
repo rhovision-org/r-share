@@ -72,7 +72,7 @@ The committed scorecard records:
 
 ```
 coverage: {total, passing, mapping, design}
-trust_assumptions: [root/installer bootstrap, 2-of-3 admin/arbiter, r-cash rail]
+trust_assumptions: [root/installer bootstrap, 2-of-3 admin/arbiter, r-cash rail and r-sure settlement adapter]
 metrics: {terms, components, state_cell_types, bytes_max, arm_declarations}
 candidates: [current, bilateral, oracle, bilateral+anchor]
 ```

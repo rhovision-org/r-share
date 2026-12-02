@@ -1,8 +1,9 @@
 # Verification record
 
 > **Status:** The authoritative remediation record is 24 suites on an isolated v2 devnet,
-> plus the CLI journey and the browser journeys. The source tree now defines 27 suites; the
-> three added P2 suites await the acceptance run and are marked pending below. It covers allocator acquisition, lifecycle, claims,
+> plus the CLI journey and the browser journeys. The source tree now defines 29 suites; the
+> three added P2 suites and the two r-sure settlement suites await the acceptance run and are
+> marked pending below. It covers allocator acquisition, lifecycle, claims,
 > booking, pause, admin on every `setAdmins` surface, events, provider and listing indexes,
 > conservation, reset safety, terminal slot release, the no-show contest, event timing,
 > admin key sets, pause scope, cell liveness, factory authentication, cutoff arithmetic and
@@ -95,6 +96,21 @@ unit-conservation pass seven real scenarios; closed-set sum constant; bond close
 
 The runner writes `deployments/suite-results.json` (gitignored) and exits 0 only when every
 selected suite passes.
+
+## What the r-sure settlement suites prove
+
+`unit_sure_adapter` verifies the cross-Root adapter: the r-sure Root resolves
+`distribution-factory`, `syndicate-book`, `line-factory`, `policy-factory`, `suremath` and
+`risk-book`; an unknown key refuses `"sure unavailable"`; `paused` reads the r-sure admin; and
+a 2-of-3 `setMinVersion` succeeds while a replayed nonce refuses.
+
+`unit_bond_distribution` exercises the real Bond on a fresh install: a two-account payout and
+a zero-amount bucket, wrong expected, wrong settle token, short bucket sum, and a second
+`pay` refusing `"closed"`. Payee balances move by exactly the plan amounts.
+
+Both suites require r-sure to be installed first. The installer fails closed when the r-sure
+manifest is missing, a required component does not resolve, or the r-sure and r-share
+configs point at different r-cash Roots.
 
 ## What the lifecycle suite proves
 

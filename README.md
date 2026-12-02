@@ -28,7 +28,7 @@ off-chain database.
 
 | Path | Contents |
 |---|---|
-| `contracts/src/deploy/` | 14 safe deploy terms; 19 with the experimental cover demo |
+| `contracts/src/deploy/` | 16 safe deploy terms; 21 with the experimental cover demo |
 | `contracts/src/lib/` | build-time fragments (`Auth` inline; `Guard` only for the bootstrap Root; `Money` into Remedy) |
 | `harness/` | installer, devnet driver, fixtures, behavioural suites |
 | `crates/` | `rshare-core`, `rshare-sdk`, `rshare-keystore`, `rshare-cli`, `rshare-wasm` |
@@ -41,19 +41,25 @@ off-chain database.
 
 ## Safety modes
 
-**Plain escrow is the default and the safe mode.** `make setup` installs only the 14 safe
-terms; a booking holds `rent + Terms.deposit` in the Bond and no cover component exists.
+**Escrow is the default and the safe mode.** `make setup` installs the 16 safe terms; a
+booking holds `rent + Terms.deposit` in the Bond and no cover component exists. Bond payout
+goes through the cross-Root `SureAdapter` to r-sure's `Distribution` primitive; r-share
+deploys no r-sure code into its own Root, but **r-sure must be installed first** and both
+Roots must resolve the same r-cash Root. Deposit custody and consent stay in r-share's Bond
+and `HoldDeposit` (r-sure `Escrow` is mutual-consent and cannot express the remedy table).
+
 The cover engine is an **experimental demo** in the `cover-demo` profile (`make setup-cover`).
-It uses provider reserves and operator-authorized fixed claim tokens with r-sure pricing
-conventions; no r-sure contract is deployed. It is not insurance, not audited and not
-production-safe, and no SDK/CLI/web cover surface is exposed.
+It uses provider reserves, per-subject certificate tokens and r-sure's facility primitives
+(`Syndicate`, `Line`, `Policy`, `SureMath`, `Distribution`) through the same adapter. It is
+not insurance, not audited and not production-safe, and no SDK/CLI/web cover surface is
+exposed.
 
 ## Status
 
-Devnet-only, unaudited, and pinned to r-cash v0.5 at commit `49b441d`. Do not put real value
-on it.
+Devnet-only, unaudited, and pinned to r-cash v0.5 at commit `49b441d` and the r-sure
+escrow/ladder commit `3d002a9`. Do not put real value on it.
 
-The 14 safe install terms build, measure and parse with the target node's own parser;
+The 16 safe install terms build, measure and parse with the target node's own parser;
 `make spec-check` passes. On 2026-11-03 a fresh devnet built from rholo `e2d073d` with
 r-cash `49b441d` recorded 16 passing suites: `unit_root`, `unit_payments`,
 `unit_lifecycle`, `unit_claims`, `unit_pricing`, `unit_guestbook`, `unit_booking`,

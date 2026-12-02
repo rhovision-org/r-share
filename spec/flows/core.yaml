@@ -96,6 +96,8 @@ rules:
   - {id: CV-token, arm: 'BookingContract@"attachClaim"', source: contracts/src/deploy/34_booking_instance.rho, lean: RShare.Cover.claim_token_one_time, lean_status: proved-model, invariants: [C14]}
   - {id: B-ticket, arm: 'BookingContract@"transferTicket"', source: contracts/src/deploy/34_booking_instance.rho, lean_status: owed}
 
+  # D-pay keeps the local token/expected/sum/paid guards. The cross-Root r-sure
+  # Distribution run is the `sureDistributionAtomic` boundary, not a modeled transition.
   - {id: D-pay, arm: 'Bond@"pay"', source: contracts/src/deploy/15_bond.rho, lean: RShare.Bond.pay_once, lean_status: proved-model}
   - {id: R-fee, arm: 'Remedy@"fee"', source: contracts/src/deploy/04_remedy.rho, lean: RShare.Remedy.fee_le_rent, lean_status: proved-model}
   - {id: R-cancel, arm: 'Remedy@"cancel"', source: contracts/src/deploy/04_remedy.rho, lean: RShare.Remedy.fullRefund_conserves, lean_status: proved-model}

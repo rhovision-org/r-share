@@ -35,6 +35,11 @@
       "depth": 19,
       "contracts": 3
     },
+    "05_sure.rho": {
+      "bytes": 5390,
+      "depth": 23,
+      "contracts": 7
+    },
     "10_provider.rho": {
       "bytes": 9784,
       "depth": 40,
@@ -51,9 +56,9 @@
       "contracts": 35
     },
     "15_bond.rho": {
-      "bytes": 4905,
+      "bytes": 5461,
       "depth": 32,
-      "contracts": 6
+      "contracts": 7
     },
     "20_booking.rho": {
       "bytes": 2538,
@@ -86,7 +91,7 @@
       "contracts": 4
     },
     "32_cover_pool.rho": {
-      "bytes": 22809,
+      "bytes": 23348,
       "depth": 36,
       "contracts": 17
     },

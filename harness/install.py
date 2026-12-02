@@ -22,6 +22,7 @@ import preflight  # noqa: E402
 from minify_rho import minify  # noqa: E402
 from profiles import COVER_KEYS, COVER_DEMO_TERMS, DEFAULT_PROFILE, PROFILES  # noqa: E402
 from rcash_paths import configured_manifest  # noqa: E402
+import sure_paths  # noqa: E402
 
 SAFE_ORDER = PROFILES["safe"]
 COVER_ORDER = PROFILES["cover-demo"]
@@ -110,6 +111,53 @@ def verify_rcash(root_uri: str, required: list[str]) -> None:
         raise SystemExit(f"install: r-cash not ready: missing {missing}")
 
 
+def verify_sure(sure_root: str, required: list[str], min_version: int,
+                rcash_root: str, assets: list[str]) -> None:
+    """Fail closed before a partial install when r-sure is missing or mismatched."""
+    sys.path.insert(0, str(ROOT / "harness"))
+    import actors
+    missing = []
+    for key in required:
+        try:
+            reply = actors.invoke(sure_root, "resolve", f'"{key}", {min_version}')
+            if not (isinstance(reply, tuple) and reply[0] is True):
+                missing.append(key)
+        except Exception:
+            missing.append(key)
+    if missing:
+        raise SystemExit(f"install: r-sure not ready: missing {missing}")
+
+    sure_rcash = sure_paths.configured_rcash_root()
+    if not sure_rcash:
+        raise SystemExit(
+            "install: cannot read the r-sure r-cash Root; "
+            f"expected {sure_paths.sure_dir() / 'configs' / 'devnet.json'}"
+        )
+    if sure_rcash != rcash_root:
+        raise SystemExit(
+            "install: r-sure and r-share point at different r-cash Roots: "
+            f"{sure_rcash} != {rcash_root}"
+        )
+
+    try:
+        reply = actors.invoke(sure_root, "resolve", f'"component:payments", {min_version}')
+        pay_uri = reply[1] if isinstance(reply, tuple) and reply[0] is True else None
+    except Exception:
+        pay_uri = None
+    if not pay_uri:
+        raise SystemExit("install: r-sure has no component:payments")
+    for asset in assets:
+        try:
+            reply = actors.invoke(pay_uri, "issuer", f'"{asset}"')
+            if not (isinstance(reply, tuple) and reply[0] is True):
+                raise SystemExit(f"install: r-sure refuses asset {asset}")
+        except SystemExit:
+            raise
+        except Exception:
+            raise SystemExit(f"install: r-sure has no issuer for asset {asset}")
+    print(f"install: r-sure verified ({len(required)} components, asset {assets})")
+
+
 def verify_profile(profile: str) -> None:
     """Fail closed on a partial cover install."""
     sys.path.insert(0, str(ROOT / "harness"))
@@ -127,10 +175,11 @@ def verify_profile(profile: str) -> None:
     elif not all(present):
         missing = [key for key, ok in zip(COVER_KEYS, present) if not ok]
         raise SystemExit(f"install: cover-demo profile is incomplete: missing {missing}")
-    try:
-        actors.resolve("component:hold-deposit")
-    except Exception:
-        raise SystemExit("install: profile is incomplete: missing component:hold-deposit")
+    for key in ("component:hold-deposit", "component:sure-adapter"):
+        try:
+            actors.resolve(key)
+        except Exception:
+            raise SystemExit(f"install: profile is incomplete: missing {key}")
     print(f"install: profile {profile} verified ({sum(present)}/{len(COVER_KEYS)} cover keys)")
 
 
@@ -157,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = load_json(ROOT / "configs" / "devnet.json")
     rcash = load_json(ROOT / "configs" / "rcash.json")
+    sure = load_json(ROOT / "configs" / "sure.json")
     if args.dry_run and not node.keys_path().is_file():
         keys = {
             "deployer": {"address": "1111dryrun",
@@ -191,10 +241,30 @@ def main(argv: list[str] | None = None) -> int:
             ]),
         )
 
+    sure_manifest = sure_paths.configured_manifest(
+        cfg.get("sure_manifest", sure["root_manifest_path"]))
+    if sure_manifest.is_file():
+        sure_root = load_json(sure_manifest)["root_uri"]
+    elif args.dry_run:
+        sure_root = "rho:id:dryrun-sure"
+    else:
+        raise SystemExit(f"install: missing r-sure manifest {sure_manifest}; "
+                         "run `make sure-install` first")
+
+    if not args.dry_run:
+        verify_sure(
+            sure_root,
+            sure.get("required_components", []),
+            sure.get("min_version", 1),
+            rcash_root,
+            sure.get("assets", ["REV"]),
+        )
+
     common = {
         "__ADMINS__": admin_literal(keys, args.dev_single_key),
         "__THRESHOLD__": "2",
         "__RCASH_ROOT_URI__": rcash_root,
+        "__SURE_ROOT_URI__": sure_root,
         "__PLATFORM_OWNER__": keys["deployer"]["address"],
     }
 
@@ -267,6 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         state["profile"] = args.profile
         state["experimental"] = args.profile != DEFAULT_PROFILE
         state["install_order"] = order
+        state["sure_root_uri"] = sure_root
         manifest.write_text(json.dumps({"root_uri": root_uri, **state}, indent=2) + "\n")
         print(f"install: wrote {manifest}")
         verify_profile(args.profile)

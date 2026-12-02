@@ -1,15 +1,15 @@
 {
-  "deploy_terms": 20,
-  "bytes_total": 196016,
+  "deploy_terms": 21,
+  "bytes_total": 202501,
   "bytes_max": 36195,
   "depth_max": 44,
   "contracts_max": 35,
-  "components": 28,
-  "state_cell_types": 16,
-  "arm_declarations": 174,
-  "root_resolve_sites": 4,
-  "registry_lookup_sites": 55,
-  "registry_insert_sites": 29,
+  "components": 29,
+  "state_cell_types": 17,
+  "arm_declarations": 183,
+  "root_resolve_sites": 5,
+  "registry_lookup_sites": 60,
+  "registry_insert_sites": 30,
   "terms_detail": {
     "00_root.rho": {
       "bytes": 8437,
@@ -36,6 +36,11 @@
       "depth": 19,
       "contracts": 3
     },
+    "05_sure.rho": {
+      "bytes": 5390,
+      "depth": 23,
+      "contracts": 7
+    },
     "10_provider.rho": {
       "bytes": 9784,
       "depth": 40,
@@ -52,9 +57,9 @@
       "contracts": 35
     },
     "15_bond.rho": {
-      "bytes": 4905,
+      "bytes": 5461,
       "depth": 32,
-      "contracts": 6
+      "contracts": 7
     },
     "20_booking.rho": {
       "bytes": 2538,
@@ -87,7 +92,7 @@
       "contracts": 4
     },
     "32_cover_pool.rho": {
-      "bytes": 22809,
+      "bytes": 23348,
       "depth": 36,
       "contracts": 17
     },

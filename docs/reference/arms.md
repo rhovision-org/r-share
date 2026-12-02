@@ -79,6 +79,28 @@ Payments("admin", @nonce, @action, @args, @sigs, ret)
 `setAssets` refuses an empty list and never removes `REV` implicitly; the admin must pass a
 new list.
 
+## r-sure adapter — `05_sure.rho`
+
+```
+SureAdapter("resolve", @key, ret) -> (true, component) | (false, "sure unavailable", key)
+SureAdapter("uri", @key, ret) -> (true, uri, version) | (false, "sure unavailable", key)
+SureAdapter("health", ret) -> (true, {key -> version}) | (false, "sure unavailable", key)
+SureAdapter("paused", ret) -> (true, Bool) | (false, "sure unavailable", key)
+SureAdapter("loadedPremium", @expectedLoss, @varianceBps, @loadBps, ret)
+  -> (true, premium) | (false, "amount" | "sure unavailable", key)
+SureAdapter("varianceGap", @engineeringBps, @insurerBps, @toleranceBps, ret)
+  -> r-sure SureMath("varianceGap") reply
+SureAdapter("solvencyStats", @capital, @committed, @written, @solvencyBps, ret)
+  -> (true, stats) | (false, "bps" | "sure unavailable", key)
+SureAdapter("requiredSolvency", @varianceBps, @floorBps, ret)
+  -> (true, bps) | (false, "bps" | "sure unavailable", key)
+SureAdapter("admin", @nonce, @action, @args, @sigs, ret)
+  -> (true, Nil) | (false, "replay" | "below threshold" | "version" | "admin unavailable" | "unknown action")
+```
+
+`resolve` returns a capability resolved from the configured r-sure Root; it deploys no r-sure
+code. `admin` accepts `setSureRoot` and `setMinVersion` under the 2-of-3 `ShareAdmin` set.
+
 ## Terms — `03_terms.rho`
 
 ```
@@ -246,10 +268,16 @@ BondFactory("create", escrowPurse, brand, @assetId, @expected, settleToken, ret)
 BondFactory("createFromAccount", dId, @assetId, @expected, settleToken, ret)
   -> (true, bondUri) | (false, withdraw reason)
 Bond("pay", @buckets, @expected, settleToken, ret)
-  -> (true, Nil) | (false, "closed" | "not holder" | "amount")
+  -> (true, Nil) | (false, "closed" | "not holder" | "amount"
+                          | "sure unavailable" | "distribution")
 Bond("balance", ret) -> (true, amount)
 Bond("info", ret) -> (true, {paid, expected, remaining})
 ```
+
+`pay` accepts the buckets only when their sum equals `expected`; it then builds an
+account-only plan and runs r-sure `Distribution` through `component:sure-adapter`. The
+BookingContract maps `"closed"` to a booking refusal and rolls back on every other failure.
+`sure unavailable`/`distribution` are internal and normally surface as a rollback.
 
 ## Booking — `22_booking_contract.rho`
 
@@ -367,6 +395,13 @@ CoverPool("configure", dId, @capacity, @solvencyBps, @reserveCap, ret)
 CoverPool("pause", dId, ret) -> (true, Nil)
 CoverPool("resume", dId, ret) -> (true, Nil)
 ```
+
+`configure` bounds `solvencyBps` to `1..10000` (r-sure's `SureMath` range; the old
+`0..20000` range is no longer accepted). The solvency gate resolves
+`component:sure-adapter` -> `component:suremath` and calls
+`SureMath("solvencyStats", assets - amount, outstanding - amount, 0, solvencyBps)`; a
+non-zero `capitalShortfall` refuses `"solvency"`, and a missing adapter refuses
+`"sure unavailable"`.
 
 `reserve` prefunds a provider/platform reserve and refuses a deposit above `reserveCap`
 without changing the reserve. `configure`, `pause` and `resume` are operator-only. `bind` and `bindReserved` validate

@@ -31,7 +31,7 @@ words are reserved for a recorded command and artifact.
 
 | Area | Evidence |
 |---|---|
-| 14 safe install terms (19 with the experimental cover demo) | `make build`, `make measure`, `make parse-check` |
+| 16 safe install terms (21 with the experimental cover demo) | `make build`, `make measure`, `make parse-check` |
 | Component catalogue and state cells | `make check-arch` |
 | No `select`, no capability captures, no unknown placeholders | `make check-select`, `make check-captures`, `make check-placeholders` |
 | Integer money only | `make check-money` |

@@ -16,6 +16,7 @@ per object. The arm signatures are in the [arm reference](arms.md); the install 
 | `02_admin.rho` | AdminGuard, ShareAdmin |
 | `03_terms.rho` | Terms |
 | `04_remedy.rho` | Remedy |
+| `05_sure.rho` | SureAdapter (r-sure Root adapter) |
 | `30_cover_terms.rho` | CoverTerms |
 | `31_cover_offer.rho` | CoverBook |
 | `33_cover_policy.rho` | CoverPolicyFactory |
@@ -44,6 +45,7 @@ per object. The arm signatures are in the [arm reference](arms.md); the install 
 | ShareAdmin | `02_admin.rho` | `adminState` | singleton admin set |
 | Terms | `03_terms.rho` | none | stateless schema/validation/hash |
 | Remedy | `04_remedy.rho` | none | stateless arithmetic |
+| SureAdapter | `05_sure.rho` | `sureState` | r-sure Root URI and cross-Root resolver |
 | CoverTerms | `30_cover_terms.rho` | none | stateless offer validation/hash |
 | CoverBook | `31_cover_offer.rho` | `coverBookState` | singleton offer index |
 | CoverPolicyFactory | `33_cover_policy.rho` | — | per-policy purse and claim token |
@@ -73,6 +75,7 @@ ShareRoot
   +-- Clock / Verifier / Codec / AdminGuard / ShareAdmin
   +-- Terms ---- Codec
   +-- Remedy
+  +-- SureAdapter ---- r-sure Root (distribution-factory, suremath, syndicate-book, line-factory, policy-factory, risk-book)
   +-- CoverTerms ---- Codec
   +-- CoverBook ---- CoverTerms / Payments
   +-- CoverPool ---- Payments / Clock / CoverBook / CoverPolicyFactory
@@ -83,7 +86,7 @@ ShareRoot
   |                                             \---- UnitFactory (stateless)
   +-- ListingContract ---- UnitFactory (stateless) / Clock / AdminGuard / ShareAdmin / ProviderContract
   |                    \--- owns units and slots in one allocState cell
-  +-- BondFactory ---- Bond ---- Payments
+  +-- BondFactory ---- Bond ---- Payments / SureAdapter (payout)
   +-- GuestBook ---- GuestLedgerFactory ---- GuestLedger
   +-- BookingContractFactory ---- BookingContract ---- ListingContract (verifyHold)
   +-- GuestLedger / BookingContract ---- ListingContract (acquire/confirm/release)
@@ -103,7 +106,7 @@ arm entry; no registry capability is cached in a bundle.
 
 ## Where the code lives
 
-- `contracts/src/deploy/` — the 19 terms above (14 safe, 5 experimental cover).
+- `contracts/src/deploy/` — the 21 terms above (16 safe, 5 experimental cover).
 - `contracts/src/lib/` — `Auth` (inlined into owner-gated terms), `AdminGuard` (the
   shared wrapper inlined into the four terms that verify admin signatures), `AdminsText`
   (canonicalises an admin list because the node has no list `toString`), `AdminSet`

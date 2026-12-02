@@ -1,18 +1,20 @@
 PY ?= .venv/bin/python
 MDBOOK ?= mdbook
 RCASH_DIR ?= ../Rholphin
+RSURE_DIR ?= ../RSure
 RHOLO_DIR ?= ../RNodeRust
 NODE ?= http://localhost:40403
 
 # Make every recipe and its Python children use the same absolute checkout. CI sets
 # RCASH_DIR to its `rholo` checkout, so no sibling named Rholphin exists there.
 export RCASH_DIR := $(abspath $(RCASH_DIR))
+export RSURE_DIR := $(abspath $(RSURE_DIR))
 export RHOLO_DIR := $(abspath $(RHOLO_DIR))
 
 .PHONY: venv build build-check measure measure-check metrics metrics-compare \
         metrics-baseline check-arch check-captures check-select check-placeholders \
         audit-campaign check-money check-suites check-allocator spec-check parse-check docs docs-serve docs-check devnet devnet-up \
-        devnet-wait down status rcash-install rcash-keys rcash-bootstrap keys install install-cover-demo setup setup-cover unit-root unit-payments \
+        devnet-wait down status rcash-install rcash-keys rcash-bootstrap sure-install sure-keys keys install install-cover-demo setup setup-cover unit-root unit-payments \
         unit-provider unit-listing unit-booking unit-allocator unit-lifecycle \
         unit-claims unit-pricing unit-guestbook unit-events unit-admin unit-pause \
         unit-generality unit-conservation unit-behavior unit-hold-deposit unit-all unit-all-cover \
@@ -133,6 +135,12 @@ rcash-keys:
 rcash-bootstrap:
 	$(PY) harness/rcash_bootstrap.py --rcash $(RCASH_DIR) --node $(NODE)
 
+sure-install:
+	$(MAKE) -C $(RSURE_DIR) install RCASH_DIR=$(RCASH_DIR) NODE=$(NODE)
+
+sure-keys:
+	$(MAKE) -C $(RSURE_DIR) keys RCASH_DIR=$(RCASH_DIR)
+
 keys:
 	$(PY) tools/keygen.py --out .devnet/keys.json \
 		--from-path $(RCASH_DIR)/.devnet/keys.json
@@ -143,8 +151,8 @@ install:
 install-cover-demo:
 	$(PY) harness/install.py --node $(NODE) --profile cover-demo
 
-setup: devnet-up rcash-keys rcash-bootstrap keys install
-setup-cover: devnet-up rcash-keys rcash-bootstrap keys install-cover-demo
+setup: devnet-up rcash-keys rcash-bootstrap sure-keys sure-install keys install
+setup-cover: devnet-up rcash-keys rcash-bootstrap sure-keys sure-install keys install-cover-demo
 
 audit-campaign:
 	tools/audit_campaign.sh

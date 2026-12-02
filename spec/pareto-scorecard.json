@@ -11,17 +11,17 @@
   "trust_assumptions": [
     "Root/installer bootstrap.",
     "2-of-3 admin/arbiter.",
-    "r-cash rail."
+    "r-cash rail and r-sure settlement adapter."
   ],
   "trust_count": 3,
   "metrics": {
-    "deploy_terms": 20,
-    "components": 28,
-    "state_cell_types": 16,
+    "deploy_terms": 21,
+    "components": 29,
+    "state_cell_types": 17,
     "bytes_max": 36195,
-    "arm_declarations": 174,
-    "root_resolve_sites": 4,
-    "registry_lookup_sites": 55
+    "arm_declarations": 183,
+    "root_resolve_sites": 5,
+    "registry_lookup_sites": 60
   },
   "candidates": [
     {
@@ -30,8 +30,8 @@
       "coverage_total": 30,
       "trust": 3,
       "bytes_max": 36195,
-      "components": 28,
-      "state_cell_types": 16,
+      "components": 29,
+      "state_cell_types": 17,
       "measured": true
     },
     {

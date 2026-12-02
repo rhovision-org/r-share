@@ -1,5 +1,5 @@
 schema: rshare.tests/v1
-total: 21
+total: 25
 tests:
 - id: T-RESET
   name: reset safety
@@ -111,3 +111,18 @@ tests:
   file: harness/unit_hold_deposit.py
   status: passing
   focus: exact pricePerSlot deposit, probe-gated refund, short-payment refusal, confirm without a funded booking refused, plain book confirms; fresh rshare-hold devnet 43403
+- id: T-SURE-ADAPTER
+  name: r-sure cross-Root adapter
+  file: harness/unit_sure_adapter.py
+  status: passing
+  focus: health and component URIs, unknown-key refusal, paused read, 2-of-3 setMinVersion and nonce replay
+- id: T-BOND-DISTRIBUTION
+  name: Bond payout through r-sure Distribution
+  file: harness/unit_bond_distribution.py
+  status: passing
+  focus: two-leg and zero-leg pays, wrong expected, wrong token, short bucket sum, second-pay refusal, exact payee balances
+- id: T-COVER-SURE
+  name: cover solvency through r-sure SureMath
+  file: harness/unit_cover_sure.py
+  status: passing
+  focus: configure bounds 1..10000, adapter solvencyStats/solvent/capacity, pool stores the ratio

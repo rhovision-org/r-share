@@ -44,9 +44,15 @@ over a fresh `settleToken`. The Bond is the only component that can move the mon
 ## Settlement
 
 Every lifecycle payout is delegated to the per-booking `Bond`. `Bond.pay` consumes its
-state, checks the settle token and the expected total, resolves Payments once, withdraws
-exact amounts from the escrow purse, deposits them into r-cash account deposit facets, and
-posts `paid: true`. A second `pay` is `"closed"`.
+state, checks the settle token, the expected total and the bucket sum, builds an
+account-only plan, and hands the purse to r-sure's `Distribution` primitive through the
+cross-Root `SureAdapter`. `Distribution("run")` withdraws exact amounts from the escrow
+purse and deposits them into r-cash account deposit facets; the Bond posts `paid: true` only
+after the run succeeds. A second `pay` is `"closed"`.
+
+The Bond remains authoritative for once-only settlement: a fresh `Distribution` is created
+per payout, so the Bond's `paid` state is the double-pay guard. r-sure `Distribution` is used
+for the waterfall and its exact conservation; it is not a custody cell.
 
 The booking boundary maps Bond refusals it can act on: `"closed"` becomes a booking
 refusal `(false, "closed")`, and a wrong holder is treated as already released. Any other
@@ -94,6 +100,20 @@ refund after expiry. Rentals need provider accept/reject, rent/fee/deposit split
 cancellation refunds, damage claims, disputes and event redemption. A second escrow layer
 would be required. Direct account withdrawal into a per-booking purse gives one authoritative
 cell and exact multi-payout settlement.
+
+## Why not r-sure Escrow
+
+r-sure's `Escrow` is a mutual-consent primitive: the funder must sign `agree` before any
+claim pays and `cancel` before a refund; absent agreement the funded amount refunds the
+funder at expiry. r-share refunds a booking deposit through provider-initiated cancel,
+permissionless `resolveDeposit` and expiry, and forfeits an unconfirmed hold deposit to the
+provider. Moving either deposit into `Escrow` would invert the remedy table and make the
+guest's signature mandatory for outcomes the booking currently settles without it.
+
+r-share therefore keeps deposit custody and consent in the Bond and `HoldDeposit`, and
+reuses r-sure for what fits: `Distribution` for the payout waterfall, and `Syndicate` /
+`Line` / `Policy` for the operator-funded cover facility. The cover design is in
+`spec/cover.md`.
 
 ## The platform fee
 

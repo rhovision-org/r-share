@@ -18,23 +18,25 @@ account after `40_payments.rho`.
 | 5 | `41_hold_deposit.rho` | `component:hold-deposit` |
 | 6 | `03_terms.rho` | `component:terms` |
 | 7 | `04_remedy.rho` | `component:remedy` |
-| 8 | `30_cover_terms.rho` | `component:cover-terms` |
-| 9 | `31_cover_offer.rho` | `component:cover-book` |
-| 10 | `33_cover_policy.rho` | `component:cover-policy-factory` |
-| 11 | `32_cover_pool.rho` | `component:cover-pool` |
-| 12 | `10_provider.rho` | `component:provider-book` |
-| 13 | `13_unit.rho` | `component:unit-factory` |
-| 14 | `14_listing_contract.rho` | `component:listing-factory` |
-| 15 | `15_bond.rho` | `component:bond-factory` |
-| 16 | `34_booking_instance.rho` | `component:booking-instance-factory` |
-| 17 | `22_booking_contract.rho` | `component:booking-factory` |
-| 18 | `23_guest_ledger.rho` | `component:guest-ledger-factory` |
-| 19 | `24_guest_ledger_cover.rho` | `component:guest-ledger-cover` |
-| 20 | `20_booking.rho` | `component:guest-book` |
+| 8 | `05_sure.rho` | `component:sure-adapter` |
+| 9 | `30_cover_terms.rho` | `component:cover-terms` |
+| 10 | `31_cover_offer.rho` | `component:cover-book` |
+| 11 | `33_cover_policy.rho` | `component:cover-policy-factory` |
+| 12 | `32_cover_pool.rho` | `component:cover-pool` |
+| 13 | `10_provider.rho` | `component:provider-book` |
+| 14 | `13_unit.rho` | `component:unit-factory` |
+| 15 | `14_listing_contract.rho` | `component:listing-factory` |
+| 16 | `15_bond.rho` | `component:bond-factory` |
+| 17 | `34_booking_instance.rho` | `component:booking-instance-factory` |
+| 18 | `22_booking_contract.rho` | `component:booking-factory` |
+| 19 | `23_guest_ledger.rho` | `component:guest-ledger-factory` |
+| 20 | `24_guest_ledger_cover.rho` | `component:guest-ledger-cover` |
+| 21 | `20_booking.rho` | `component:guest-book` |
 
-The default **safe** profile installs 15 terms and omits `30`, `31`, `33`, `32` and `24`.
-The **cover-demo** experimental profile installs all 20 terms. Profiles are per-chain; use a
-fresh chain to switch.
+The default **safe** profile installs 16 terms and omits `30`, `31`, `33`, `32` and `24`.
+The **cover-demo** experimental profile installs all 21 terms. Profiles are per-chain; use a
+fresh chain to switch. Both profiles require r-sure to be installed first; `05_sure.rho`
+stores the r-sure Root URI and resolves r-sure components cross-Root.
 
 `20_booking` comes last because GuestBook resolves the guest-ledger factory at runtime;
 `34_booking_instance` comes before `22_booking_contract` because the booking factory
@@ -47,6 +49,7 @@ ledger dispatches covered bookings to it. The old `21_booking` pass-through is g
 |---|---|
 | `__ROOT_URI__` | the r-share Root URI, captured after step 1 |
 | `__RCASH_ROOT_URI__` | the r-cash Root URI from `deployments/devnet-v4.json` |
+| `__SURE_ROOT_URI__` | the r-sure Root URI from `../RSure/deployments/devnet.json` |
 | `__PLATFORM_OWNER__` | the deployer's REV address |
 | `__ADMINS__` | three public keys as `"hex".hexToBytes()` |
 | `__THRESHOLD__` | `2` |
@@ -65,6 +68,7 @@ component:admin-guard
 component:admin
 component:payments
 component:hold-deposit
+component:sure-adapter
 component:terms
 component:remedy
 component:provider-book
@@ -96,6 +100,27 @@ component:clock
 
 `configs/rcash.json` lists them as `required_components`. The adapter pins r-cash v0.5 at
 `49b441d` and version-gates every resolve.
+
+## r-sure component keys
+
+The SureAdapter resolves these through the **r-sure** Root, not the r-share Root:
+
+```
+component:root
+component:distribution-factory
+component:payments
+component:admin
+component:clock
+component:syndicate-book
+component:line-factory
+component:policy-factory
+component:suremath
+component:risk-book
+```
+
+`configs/sure.json` lists them as `required_components` and pins the escrow/ladder commit.
+The installer also checks that the r-sure Root and the r-share Root resolve the **same**
+r-cash Root before deploying any r-share term.
 
 ## Post-install checks
 

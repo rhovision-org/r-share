@@ -1,0 +1,19 @@
+{
+  "pinned_commit": "3d002a9e013457ad1799b8b4b4c115b4e93d8629",
+  "min_version": 1,
+  "assets": ["REV"],
+  "root_manifest_path": "../RSure/deployments/devnet.json",
+  "root_state_path": "../RSure/.devnet/rsure-install.json",
+  "required_components": [
+    "component:root",
+    "component:distribution-factory",
+    "component:payments",
+    "component:admin",
+    "component:clock",
+    "component:syndicate-book",
+    "component:line-factory",
+    "component:policy-factory",
+    "component:suremath",
+    "component:risk-book"
+  ]
+}

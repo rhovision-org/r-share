@@ -57,6 +57,15 @@
         "ShareAdmin"
       ]
     },
+    "SureAdapter": {
+      "file": "05_sure.rho",
+      "state_cells": [
+        "sureState"
+      ],
+      "depends_on": [
+        "ShareAdmin"
+      ]
+    },
     "HoldDeposit": {
       "file": "41_hold_deposit.rho",
       "state_cells": [
@@ -201,7 +210,8 @@
         "bondState"
       ],
       "depends_on": [
-        "Payments"
+        "Payments",
+        "SureAdapter"
       ]
     },
     "CoverTerms": {
@@ -241,7 +251,8 @@
         "Payments",
         "Clock",
         "CoverBook",
-        "CoverPolicyFactory"
+        "CoverPolicyFactory",
+        "SureAdapter"
       ],
       "experimental": true
     },

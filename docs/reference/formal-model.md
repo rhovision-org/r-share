@@ -66,6 +66,15 @@ The cover model proves claim-token and terminal-settle properties. ERTP purse at
 claim-token unforgeability, operator trust, node deploy atomicity and Rholang refinement are
 boundary assumptions, not theorems.
 
+Bond settlement now delegates its waterfall to r-sure `Distribution` through the cross-Root
+`SureAdapter`. The local guards (settle token, expected total, bucket sum, once-only `paid`)
+remain in `Model/Bond.lean`. The cross-Root ties are boundary assumptions:
+`sureDistributionAtomic` (a run pays the whole allocated plan or the deploy reverts, with the
+last bucket absorbing only the exact remainder), `sureRootPinned` (the adapter resolves the
+intended r-sure Root and factory at the pinned version), and `crossRootAccountsAgree` (r-sure
+Payments targets the same r-cash account space as r-share). `spec/trust.md` folds the adapter
+into the existing r-cash rail assumption rather than adding a fourth trusted party.
+
 Two further boundaries: the allocator model abstracts the schedule/lead/duration/window
 checks that `UnitFactory.slotScan` performs on the deployed term; those are covered by the
 allocator and booking suites, not by the Lean `acquire`. The booking model is the status

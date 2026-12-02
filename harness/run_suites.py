@@ -46,13 +46,16 @@ SUITES = {
     "provider_index": "unit_provider_index.py",
     "cutoffs": "unit_cutoffs.py",
     "bond_refusals": "unit_bond_refusals.py",
+    "bond_distribution": "unit_bond_distribution.py",
+    "sure_adapter": "unit_sure_adapter.py",
     "cover": "unit_cover.py",
+    "cover_sure": "unit_cover_sure.py",
     "cover_policy": "unit_cover_policy.py",
     "cover_booking": "unit_cover_booking.py",
     "cover_disabled": "unit_cover_disabled.py",
     "hold_deposit": "unit_hold_deposit.py",
 }
-EXPERIMENTAL = {"cover", "cover_policy", "cover_booking"}
+EXPERIMENTAL = {"cover", "cover_sure", "cover_policy", "cover_booking"}
 SAFE_ONLY = {"cover_disabled"}
 AUDIT = set()
 SAFE_CORE = sorted(set(SUITES) - EXPERIMENTAL - SAFE_ONLY - AUDIT)
