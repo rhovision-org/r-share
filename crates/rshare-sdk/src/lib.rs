@@ -8,27 +8,34 @@
 pub mod admin;
 pub mod error;
 pub mod funding;
+pub(crate) mod http;
+pub mod identity;
 pub mod models;
 pub mod reads;
+pub mod settlement;
 pub mod wire;
 pub mod writes;
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use rcash_chain::node::pool::{DiscoveryMode, PoolOptions};
+use rcash_chain::node::transport::Transport;
 use rcash_chain::node::NodeClient;
+use rcash_chain::poll::PollPolicy;
 use rcash_chain::KeyPair;
 use rcash_sdk::Client as RcashClient;
 
 use rshare_core::{ComponentKey, Manifest, RegistryUri};
 
 pub use error::{DecodeError, DecodeKind, RefusalCode, SdkError};
+pub use identity::ChainIdentity;
 pub use models::{
     AccountView, BondInfo, BookingUnit, BookingView, ClaimView, GuestOp, ListingView,
     OpaqueMetadata, ProviderListingEntry, ProviderView, QuoteSummary, TicketView, UnitView,
 };
 pub use reads::GuestLedgerRef;
+pub use settlement::{ReceiptStage, ReceiptState, SignedWrite, SubmitOutcome, WriteSink};
 pub use wire::{DeployReceipt, Read, ReadMeta, ReadSource};
 pub use writes::{BookOutcome, BookingAction, Preview, Write};
 
@@ -57,6 +64,9 @@ pub struct Client {
     shard: String,
     phlo_limit: i64,
     phlo_price: i64,
+    poll: PollPolicy,
+    probe: Arc<dyn Transport>,
+    sink: Option<Box<dyn WriteSink>>,
     cache: Mutex<BTreeMap<ComponentKey, ResolvedComponent>>,
 }
 
@@ -100,6 +110,28 @@ impl Client {
         phlo_limit: i64,
         phlo_price: i64,
     ) -> Result<Self, SdkError> {
+        Self::with_node_and_probe(
+            node,
+            manifest,
+            key,
+            shard,
+            phlo_limit,
+            phlo_price,
+            default_probe()?,
+        )
+    }
+
+    /// Build around a caller-supplied node client and transport. The transport is used for
+    /// the raw reads chain pinning and settlement need; tests pass the same fake transport.
+    pub fn with_node_and_probe(
+        node: NodeClient,
+        manifest: Manifest,
+        key: Option<KeyPair>,
+        shard: &str,
+        phlo_limit: i64,
+        phlo_price: i64,
+        probe: Arc<dyn Transport>,
+    ) -> Result<Self, SdkError> {
         let inner = RcashClient::with_node(node, key)
             .with_shard(shard)
             .with_phlo(phlo_limit, phlo_price);
@@ -109,6 +141,9 @@ impl Client {
             shard: shard.to_string(),
             phlo_limit,
             phlo_price,
+            poll: PollPolicy::default(),
+            probe,
+            sink: None,
             cache: Mutex::new(BTreeMap::new()),
         })
     }
@@ -121,8 +156,40 @@ impl Client {
         phlo_limit: i64,
         phlo_price: i64,
     ) -> Result<Self, SdkError> {
-        let node_client = node_client(node, shard)?;
+        let network_id = manifest.chain().and_then(|chain| chain.network_id.clone());
+        let node_client = node_client(node, shard, network_id)?;
         Self::with_node(node_client, manifest, key, shard, phlo_limit, phlo_price)
+    }
+
+    /// Replace the polling policy (fast timeouts in tests).
+    pub fn with_poll(mut self, poll: PollPolicy) -> Self {
+        self.poll = poll;
+        self
+    }
+
+    pub fn set_poll(&mut self, poll: PollPolicy) {
+        self.poll = poll;
+    }
+
+    pub fn poll(&self) -> PollPolicy {
+        self.poll
+    }
+
+    /// Install a durable receipt sink. The browser sets one; native callers may too.
+    pub fn set_write_sink(&mut self, sink: Option<Box<dyn WriteSink>>) {
+        self.sink = sink;
+    }
+
+    /// Verify the manifest chain pin against `node`. Returns the genesis the write should
+    /// carry, or `None` when no pin is present.
+    pub async fn verify_chain(&self, node: &str) -> Result<Option<String>, SdkError> {
+        let Some(pin) = self.manifest.chain() else {
+            return Ok(None);
+        };
+        let http = http::RawHttp::new(self.probe.clone());
+        let observed = identity::probe_chain(node, &http).await?;
+        identity::compare_chain(pin, &self.shard, &observed)?;
+        Ok(Some(observed.genesis_block_hash))
     }
 
     /// Change the shard and phlo policy used by subsequent writes.
@@ -252,13 +319,31 @@ impl Client {
     }
 }
 
-fn node_client(node: &str, shard: &str) -> Result<NodeClient, SdkError> {
+fn node_client(
+    node: &str,
+    shard: &str,
+    network_id: Option<String>,
+) -> Result<NodeClient, SdkError> {
     let options = PoolOptions {
         discovery: DiscoveryMode::Disabled,
         shard_id: shard.to_string(),
+        network_id,
         ..PoolOptions::default()
     };
     Ok(NodeClient::new_with_options(node, options)?)
+}
+
+fn default_probe() -> Result<Arc<dyn Transport>, SdkError> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Ok(Arc::new(
+            rcash_chain::node::transport::NativeTransport::new()?,
+        ))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Ok(Arc::new(rcash_chain::node::transport::WasmTransport))
+    }
 }
 
 fn parse_resolved(

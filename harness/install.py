@@ -35,6 +35,38 @@ def load_json(path: Path) -> dict:
     return json.loads(path.read_text())
 
 
+def chain_pin() -> dict | None:
+    """The identity a client must see before signing for this install.
+
+    `/api/v1/shards` does not report a per-shard genesis at the pinned node revisions, so
+    the height-zero block is authoritative. The pin is omitted rather than guessed when
+    the node cannot report a complete identity.
+    """
+    try:
+        status = node.http_json("GET", f"{node.NODE}/api/v1/status")
+        blocks = node.http_json("GET", f"{node.NODE}/api/blocks/0/0")
+    except Exception as error:  # noqa: BLE001 - a pin is optional
+        print(f"install: could not probe chain identity: {error}")
+        return None
+    genesis = next(
+        (row for row in blocks if row.get("blockNumber") == 0), None
+    ) if isinstance(blocks, list) else None
+    if not genesis or not genesis.get("blockHash"):
+        print("install: no height-zero block; omitting the chain pin")
+        return None
+    pin = {
+        "network_id": status.get("networkId"),
+        "shard_id": status.get("shardId") or genesis.get("shardId"),
+        "genesis_block_hash": genesis["blockHash"],
+        "node_version": (status.get("version") or {}).get("node"),
+    }
+    pin = {key: value for key, value in pin.items() if value}
+    if "shard_id" not in pin or "genesis_block_hash" not in pin:
+        print("install: chain identity is incomplete; omitting the pin")
+        return None
+    return pin
+
+
 def render(text: str, values: dict[str, str]) -> str:
     for key, value in values.items():
         text = text.replace(key, value)
@@ -338,6 +370,11 @@ def main(argv: list[str] | None = None) -> int:
         state["experimental"] = args.profile != DEFAULT_PROFILE
         state["install_order"] = order
         state["sure_root_uri"] = sure_root
+        chain = chain_pin()
+        if chain:
+            state["chain"] = chain
+        else:
+            print("install: WARNING no chain identity pin; writes will not be pinned")
         manifest.write_text(json.dumps({"root_uri": root_uri, **state}, indent=2) + "\n")
         print(f"install: wrote {manifest}")
         verify_profile(args.profile)

@@ -12,7 +12,10 @@ use rshare_core::render::render_json;
 use rshare_core::{
     BasisPoints, Manifest, Nonce, OpId, RegistryUri, ResourceKind, SlotSpec, Terms, UnitSlotRequest,
 };
-use rshare_sdk::{BookingAction, Client, DeployReceipt, ReadMeta, ReadSource};
+use rshare_sdk::{
+    BookingAction, Client, DeployReceipt, ReadMeta, ReadSource, ReceiptState, SignedWrite,
+    WriteSink,
+};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -40,6 +43,7 @@ pub struct Rshare {
     phlo_limit: i64,
     phlo_price: i64,
     client: Client,
+    sink: Option<js_sys::Function>,
 }
 
 #[wasm_bindgen]
@@ -48,7 +52,9 @@ impl Rshare {
     #[wasm_bindgen(constructor)]
     pub fn new(node: &str, manifest_json: &str) -> Result<Rshare, JsValue> {
         let manifest = Manifest::from_json(manifest_json).map_err(js)?;
-        let client = Client::reader(node, manifest.clone()).map_err(js)?;
+        let mut client = Client::reader(node, manifest.clone()).map_err(js)?;
+        // Fail closed until the app installs its durable sink.
+        client.set_write_sink(Some(Box::new(RefuseSink)));
         Ok(Self {
             node: node.to_string(),
             manifest,
@@ -56,7 +62,38 @@ impl Rshare {
             phlo_limit: Client::DEFAULT_PHLO_LIMIT,
             phlo_price: Client::DEFAULT_PHLO_PRICE,
             client,
+            sink: None,
         })
+    }
+
+    /// Install the durable pending-write sink. The callback receives a JSON descriptor
+    /// before a signed deploy is posted and must resolve once it is stored. A rejection
+    /// (or a resolved `false`) aborts the write before anything is sent.
+    pub fn set_write_sink(&mut self, callback: js_sys::Function) {
+        self.sink = Some(callback.clone());
+        self.client
+            .set_write_sink(Some(Box::new(JsWriteSink { callback })));
+    }
+
+    pub fn clear_write_sink(&mut self) {
+        self.sink = None;
+        self.client.set_write_sink(Some(Box::new(RefuseSink)));
+    }
+
+    /// Read-only check of a saved receipt. Never posts and never needs the key.
+    pub async fn check_write(
+        &self,
+        deploy_id: &str,
+        node: &str,
+        genesis: &str,
+    ) -> Result<String, JsValue> {
+        let expected = (!genesis.is_empty()).then_some(genesis);
+        let state = self
+            .client
+            .check_receipt(deploy_id, node, expected)
+            .await
+            .map_err(js)?;
+        Ok(state.to_json().to_string())
     }
 
     /// Generate a key, unlock it, and return the encrypted keystore JSON.
@@ -82,6 +119,7 @@ impl Rshare {
         self.client = Client::reader(&self.node, self.manifest.clone()).map_err(js)?;
         self.client
             .set_network(&self.shard, self.phlo_limit, self.phlo_price);
+        self.apply_sink();
         Ok(())
     }
 
@@ -763,8 +801,94 @@ impl Rshare {
         let mut client = Client::new(&self.node, self.manifest.clone(), key).map_err(js)?;
         client.set_network(&self.shard, self.phlo_limit, self.phlo_price);
         self.client = client;
+        self.apply_sink();
         Ok(())
     }
+
+    fn apply_sink(&mut self) {
+        match &self.sink {
+            Some(callback) => self.client.set_write_sink(Some(Box::new(JsWriteSink {
+                callback: callback.clone(),
+            }))),
+            None => self.client.set_write_sink(Some(Box::new(RefuseSink))),
+        }
+    }
+}
+
+/// The default sink: a browser write without an installed sink is refused before the POST.
+struct RefuseSink;
+
+#[async_trait::async_trait(?Send)]
+impl WriteSink for RefuseSink {
+    async fn persist(&self, _write: &SignedWrite) -> std::result::Result<(), String> {
+        Err("no pending-write sink is installed".into())
+    }
+}
+
+/// Forwards redacted receipts to JavaScript and awaits its durable store.
+struct JsWriteSink {
+    callback: js_sys::Function,
+}
+
+impl JsWriteSink {
+    async fn call(&self, value: &Value) -> std::result::Result<(), String> {
+        let result = self
+            .callback
+            .call1(&JsValue::NULL, &JsValue::from_str(&value.to_string()))
+            .map_err(js_message)?;
+        let promise = result
+            .dyn_into::<js_sys::Promise>()
+            .map_err(|_| "the pending-write sink must return a promise".to_string())?;
+        let resolved = wasm_bindgen_futures::JsFuture::from(promise)
+            .await
+            .map_err(js_message)?;
+        if resolved.as_bool() == Some(false) {
+            return Err("the pending write was not stored".into());
+        }
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait(?Send)]
+impl WriteSink for JsWriteSink {
+    async fn persist(&self, write: &SignedWrite) -> std::result::Result<(), String> {
+        self.call(&write.descriptor()).await
+    }
+
+    async fn refused(&self, deploy_id: &str, reason: &str) {
+        let descriptor = json!({
+            "phase": "refused",
+            "deployId": deploy_id,
+            "reason": reason,
+        });
+        let _ = self.call(&descriptor).await;
+    }
+
+    async fn settled(&self, _deploy_id: &str, state: &ReceiptState) {
+        let descriptor = json!({
+            "phase": "settled",
+            "deployId": state.deploy_id,
+            "stage": state.stage,
+            "blockHash": state.block_hash,
+            "blockNumber": state.block_number,
+            "fee": state.fee,
+            "deployError": state.deploy_error,
+            "observedGenesis": state.observed_genesis,
+        });
+        let _ = self.call(&descriptor).await;
+    }
+}
+
+fn js_message(value: JsValue) -> String {
+    if let Some(message) = value.as_string() {
+        return message;
+    }
+    if let Ok(message) = js_sys::Reflect::get(&value, &JsValue::from_str("message")) {
+        if let Some(message) = message.as_string() {
+            return message;
+        }
+    }
+    "pending-write sink failed".into()
 }
 
 fn js(error: impl Display) -> JsValue {
@@ -850,6 +974,7 @@ fn receipt_json(receipt: &DeployReceipt) -> Value {
         "blockNumber": receipt.block_number,
         "termBytes": receipt.term_bytes,
         "status": receipt.status_text,
+        "fee": receipt.fee,
     })
 }
 

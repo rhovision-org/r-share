@@ -16,7 +16,7 @@ pub mod terms;
 
 pub use component::ComponentKey;
 pub use error::{Result, RshareError};
-pub use manifest::Manifest;
+pub use manifest::{ChainPin, Manifest};
 pub use op::OpId;
 pub use primitives::{Amount, BasisPoints, BlockCount, Height, Nonce, OwnerId};
 pub use rcash_core::assets::RegistryUri;

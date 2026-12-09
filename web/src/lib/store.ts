@@ -6,6 +6,7 @@ import { initWasm, Rshare } from "../wasm";
 import * as db from "./db";
 import { message } from "./format";
 import { configuredNode, networkForNode } from "./network";
+import { attachPendingSink } from "./pending";
 
 const NODE_KEY = "rshare.node";
 const MANIFEST_KEY = "rshare.manifest";
@@ -65,6 +66,7 @@ export const useWallet = create<WalletState>((set, get) => ({
       const client = new Rshare(get().node, manifest);
       const profile = networkForNode(get().node);
       client.set_network(profile.shard, BigInt(profile.phloLimit), BigInt(profile.phloPrice));
+      attachPendingSink(client);
       localStorage.setItem(MANIFEST_KEY, manifest);
       const profiles = await db.listKeystores();
       set({ manifest, client, profiles, status: "locked" });
@@ -84,6 +86,7 @@ export const useWallet = create<WalletState>((set, get) => ({
       const client = new Rshare(get().node, json);
       const profile = networkForNode(get().node);
       client.set_network(profile.shard, BigInt(profile.phloLimit), BigInt(profile.phloPrice));
+      attachPendingSink(client);
       localStorage.setItem(MANIFEST_KEY, json);
       set({
         manifest: json,
@@ -109,6 +112,7 @@ export const useWallet = create<WalletState>((set, get) => ({
     const client = new Rshare(node, manifest);
     const profile = networkForNode(node);
     client.set_network(profile.shard, BigInt(profile.phloLimit), BigInt(profile.phloPrice));
+    attachPendingSink(client);
     const document = client.create_wallet(password);
     const address = client.address();
     if (!address) throw new Error("wallet creation failed");
@@ -130,6 +134,7 @@ export const useWallet = create<WalletState>((set, get) => ({
     const client = new Rshare(node, manifest);
     const profile = networkForNode(node);
     client.set_network(profile.shard, BigInt(profile.phloLimit), BigInt(profile.phloPrice));
+    attachPendingSink(client);
     const address = client.unlock(document, password);
     await db.saveKeystore(address, document);
     set({

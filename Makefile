@@ -21,7 +21,7 @@ export RHOLO_DIR := $(abspath $(RHOLO_DIR))
         check ci clean lean-build lean-check vectors vectors-write check-flows check-flows-strict formal-check \
         audit-check audit-trace audit-trace-check check-audit check-arm-inventory check-panics audit-dynamic \
         client-lint client-test client-wasm client-wasm-smoke client-gates client-check \
-        client-fixtures client-journey client-keystores \
+        client-fixtures client-journey client-keystores client-rc-acceptance \
         web-install web-test web-build web-e2e
 
 venv:
@@ -293,6 +293,12 @@ web-build: web-install
 
 web-e2e: web-install client-keystores client-fixtures
 	cd web && npm run test:e2e
+
+# Pinned acceptance: every RC_* input is required, including the served index hash and
+# the node source/binary hashes. Build the frontend with the same VITE_RSHARE_NODE.
+client-rc-acceptance:
+	cd web && VITE_RSHARE_NODE=$${RC_NODE_URL} npm run build
+	cd web && npm run test:release-candidate
 
 check: spec-check parse-check docs-check formal-check audit-check
 
