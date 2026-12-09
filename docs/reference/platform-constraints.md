@@ -101,6 +101,8 @@ The Rust client shares the node's limits and adds a few rules of its own.
 | Deploy lifespan | 50 blocks | an inclusion window, **not** a booking hold |
 | Read split | explore for peeks; signed for `Clock` and `deployerId` | a free quote is impossible |
 | Success | finalized + processed + `(true, …)` | a processed deploy is not success |
+| Write receipt | persisted before the POST | a timeout or 503 is not failure |
+| Chain pin | optional manifest `chain` | a mismatch stops the write before signing |
 
 The 50-block deploy lifespan anchors whether a deploy can be included. Booking holds,
 check-in, review and dispute deadlines are contract heights and have nothing to do with the
@@ -111,3 +113,6 @@ uses the devnet faucet and the ERTP `revFund` bridge; neither is a production de
 
 The catalogue is curated and share links are first-class. There is no indexer, provider
 inbox or notification stream; disabled screens say so.
+
+The write lifecycle — receipt before send, ambiguity, same-block finality, exactly-once and
+the chain pin — is in [Client write safety](client-write-safety.md).

@@ -107,7 +107,28 @@ These are in [Invariants](../reference/invariants.md).
 - Add the suite to `run_suites.py`, the Makefile and `check_suites`, then update this table
   and [Status, scope and honest limits](../orientation/status-and-scope.md).
 
-## 8. What not to claim
+## 8. Client write tests
+
+A contract suite proves the chain; it does not prove the client. A fork that ships a client
+must also cover the write lifecycle in [Client write safety](../reference/client-write-safety.md):
+
+- a finalized success reads its reply and fee;
+- a finalized error is terminal and reports that phlo was charged;
+- included-but-unfinalized keeps the block hash and height and returns no result;
+- a 503 or timeout keeps the receipt and never clears it;
+- a duplicate POST on resume is accepted and the same signed bytes are reused;
+- resuming a finalized or included write never posts;
+- a persistence-sink failure aborts **before** the POST;
+- a phlo-floor rise aborts before signing;
+- a network, shard, genesis or node-build mismatch aborts before signing;
+- a dropped POST response, a reload and a check end in exactly one POST.
+
+The offline SDK suite is `cargo test -p rshare-sdk --test settlement --test identity`; the
+browser store is `npm --prefix web test`; the pinned artifact run is
+`make client-rc-acceptance` (it refuses without `RC_*` pins). A pass without the recorded
+artifact and a discarded-node identity is not acceptance.
+
+## 9. What not to claim
 
 - "Tested" without a recorded command and artifact.
 - "Audited" without an audit report.

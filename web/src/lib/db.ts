@@ -5,7 +5,22 @@ import { pendingAdminAction } from "./decoders";
 import type { JournalEntry, PendingAdminAction } from "./types";
 
 const DB_NAME = "rshare";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
+
+/** A signed write whose outcome is still unknown. Never contains a key or a term. */
+export interface PendingWriteRecord {
+  id: string;
+  title: string;
+  node: string;
+  genesis: string | null;
+  deployId: string;
+  createdAt: number;
+  termBytes: number;
+  termHash: string;
+  stage?: string;
+  lastCheckedAt?: number;
+  lastStatus?: string;
+}
 
 export interface StoredKeystore {
   address: string;
@@ -31,6 +46,9 @@ function open(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains("prefs")) {
         db.createObjectStore("prefs", { keyPath: "key" });
       }
+      if (!db.objectStoreNames.contains("pending-writes")) {
+        db.createObjectStore("pending-writes", { keyPath: "id" });
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -50,6 +68,51 @@ async function transaction<T>(
     request.onerror = () => reject(request.error);
     tx.oncomplete = () => db.close();
   });
+}
+
+/**
+ * A write that resolves only once the transaction commits. `transaction` above resolves
+ * on the request's success, which is not the same thing: a crash between the two could
+ * lose a receipt the UI already believes is durable.
+ */
+async function committedWrite<T>(
+  store: string,
+  run: (objectStore: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, "readwrite");
+    const request = run(tx.objectStore(store));
+    let value: T;
+    request.onsuccess = () => {
+      value = request.result;
+    };
+    request.onerror = () => reject(request.error);
+    tx.oncomplete = () => {
+      db.close();
+      resolve(value);
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error ?? new Error("pending-write transaction aborted"));
+    };
+  });
+}
+
+export function putPendingWrite(record: PendingWriteRecord): Promise<unknown> {
+  return committedWrite("pending-writes", (store) => store.put(record));
+}
+
+export function deletePendingWrite(id: string): Promise<unknown> {
+  return committedWrite("pending-writes", (store) => store.delete(id));
+}
+
+export function listPendingWrites(): Promise<PendingWriteRecord[]> {
+  return transaction("pending-writes", "readonly", (store) => store.getAll());
 }
 
 export function saveKeystore(

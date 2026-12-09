@@ -47,6 +47,17 @@ Authority order: `contracts/src` and the static gates > `docs/` > this file.
 - **Finality.** A processed deploy is not success. Require finalized + processedWithSuccess
   + `(true, …)`. Never retry a value-moving deploy with a new op id unless you proved the
   first had no effect.
+- **Persist before POST.** `rshare-sdk` signs once and hands a redacted receipt to the
+  sink before sending. A sink failure aborts the write. Keep the receipt on a timeout,
+  429, 503 or ambiguous reply; only a definite admission refusal clears it.
+- **Execution is not completion.** Read the inclusion block from `deploy-status`, require
+  `/api/is-finalized` for that block, then read `/api/v1/block/{hash}` and require the same
+  hash/height and a `deploys[].sig` entry. A finalized error is terminal and charges phlo.
+- **Pin the chain.** A manifest `chain` pin is compared before signing; a network, shard,
+  genesis or node-build mismatch stops the write. This is not genesis-domain-bound signing
+  and must not be described as D-1.
+- **Browser receipts are check-only.** The signed body embeds the term; a reloaded browser
+  never re-posts. Only a native caller that persisted the body may resubmit the same bytes.
 - **Client term budget is 56 KiB**, checked by `rshare-core` before signing. The node cap is
   64 KiB. Keep previews under the budget.
 - **No indexer.** Discovery is a curated catalogue plus share links. A provider booking

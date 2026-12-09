@@ -3,7 +3,6 @@
 //! Read terms reply on the first `new`-bound name because that is what
 //! `explore-deploy` captures. Signed terms reply on `rho:rchain:deployId`.
 
-use rcash_chain::node::DeployStatus;
 use rcash_chain::rho_expr::{Reply, RhoValue};
 use rcash_sdk::Client as RcashClient;
 
@@ -46,6 +45,8 @@ pub struct DeployReceipt {
     pub term_bytes: usize,
     pub status_text: String,
     pub reply: Option<RhoValue>,
+    /// Phlo charged for the deploy, when the inclusion block reports it.
+    pub fee: Option<i64>,
 }
 
 /// Build an explore-term call to a capability.
@@ -140,54 +141,6 @@ pub async fn explore_value(client: &RcashClient, term: &str) -> Result<(RhoValue
             deploy_id: None,
         },
     ))
-}
-
-/// Sign, submit and wait for a deploy. Returns the receipt even when it carries no reply.
-pub async fn deploy_receipt(client: &RcashClient, term: &str) -> Result<DeployReceipt> {
-    check_project_size(term)?;
-    let outcome = client.deploy_term(term).await?;
-    let status_text = outcome.status.status_text();
-    let block_hash = outcome.status.block().map(|block| block.block_hash.clone());
-    let block_number = outcome
-        .status
-        .block()
-        .map(|block| block.block_number)
-        .unwrap_or_default();
-    if !outcome.finalized {
-        return Err(SdkError::Unknown {
-            deploy_id: outcome.deploy_id,
-            last: status_text,
-        });
-    }
-    let reply = match &outcome.status {
-        DeployStatus::ProcessedWithSuccess { deploy_result, .. } => {
-            deploy_result.first().map(RhoValue::decode).transpose()?
-        }
-        DeployStatus::ProcessedWithError {
-            deploy_error,
-            block,
-        } => {
-            return Err(SdkError::DeployFailed {
-                error: deploy_error.clone(),
-                block_hash: Some(block.block_hash.clone()),
-            })
-        }
-        DeployStatus::NotProcessed { status } => {
-            return Err(SdkError::Unknown {
-                deploy_id: outcome.deploy_id,
-                last: status.clone(),
-            })
-        }
-    };
-    Ok(DeployReceipt {
-        deploy_id: outcome.deploy_id,
-        finalized: true,
-        block_hash,
-        block_number,
-        term_bytes: term.len(),
-        status_text,
-        reply,
-    })
 }
 
 /// Decode the protocol `(true, ...)` / `(false, reason)` convention.

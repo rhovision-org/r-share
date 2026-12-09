@@ -63,11 +63,16 @@ tested compatibility claim, not a formal refinement.
 
 ## Tests
 
-- Rust unit and fixture-transport tests: `make client-test`.
+- Rust unit and fixture-transport tests: `make client-test`. Settlement and chain-pinning
+  regressions live in `crates/rshare-sdk/tests/settlement.rs` and `identity.rs`.
 - WASM boundary and keystore cross-decrypt: `npm --prefix web run test:wasm`.
-- Web unit tests: `npm --prefix web test`.
+- Web unit tests: `npm --prefix web test` (including the durable pending-write store).
 - Browser journeys: `npm --prefix web run test:e2e` against a fresh devnet.
+- Pinned artifact acceptance: `make client-rc-acceptance`.
 - CLI journey: `make client-journey` (positive and negative assertions).
+
+Write semantics — receipt before send, ambiguity, finality of the inclusion block,
+exactly-once and chain pinning — are in [Client write safety](client-write-safety.md).
 
 > **Where to go deeper.** [Client reads](client-reads.md) is the explore/signed split.
 > [Discovery and share links](discovery-and-share-links.md) is the read model.

@@ -359,6 +359,7 @@ export const deployReceipt: Decoder<DeployReceipt> = (value, path = "$") => {
     blockNumber: required(raw, "blockNumber", chainInt, path),
     termBytes: required(raw, "termBytes", count, path),
     status: required(raw, "status", string, path),
+    fee: optional(raw, "fee", chainInt, path) ?? null,
   };
 };
 

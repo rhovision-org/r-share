@@ -47,7 +47,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # `rust-toolchain.toml` requests rustfmt and clippy. Install them with the
+      # toolchain; a later auto-add conflicts with the runner's existing cargo-fmt.
       - uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: rustfmt, clippy
       - name: Install protobuf compiler for the node parser build
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - run: make venv

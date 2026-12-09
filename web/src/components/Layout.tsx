@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useWallet } from "../lib/store";
 import { shortId } from "../lib/format";
+import PendingWrites from "./PendingWrites";
 import Unlock from "./Unlock";
 
 const TABS: ReadonlyArray<readonly [string, string]> = [
@@ -47,6 +48,7 @@ export default function Layout() {
         {error && <span className="error-inline">{error}</span>}
       </div>
       <main className="content">
+        <PendingWrites />
         <Outlet />
       </main>
       <footer className="footer">

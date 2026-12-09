@@ -1946,6 +1946,7 @@ fn receipt_json(receipt: &DeployReceipt) -> Value {
         "blockNumber": receipt.block_number,
         "termBytes": receipt.term_bytes,
         "status": receipt.status_text,
+        "fee": receipt.fee,
     })
 }
 

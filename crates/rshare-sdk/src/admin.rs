@@ -69,7 +69,7 @@ impl Client {
             render_list(args),
             signatures_rho(signatures)?,
         ];
-        submit(&self.inner, &component.uri, "admin", &args).await
+        submit(self, &component.uri, "admin", &args).await
     }
 
     /// `ListingContract("adminPause")`.
@@ -87,7 +87,7 @@ impl Client {
             render_list(args),
             signatures_rho(signatures)?,
         ];
-        submit(&self.inner, listing_uri, "adminPause", &args).await
+        submit(self, listing_uri, "adminPause", &args).await
     }
 
     /// `ProviderContract("adminPause")`.
@@ -98,7 +98,7 @@ impl Client {
         signatures: &[String],
     ) -> Result<Write<()>> {
         let args = vec![nonce.to_string(), signatures_rho(signatures)?];
-        submit(&self.inner, provider_uri, "adminPause", &args).await
+        submit(self, provider_uri, "adminPause", &args).await
     }
 
     /// `ListingContract("setAdmins")`.
@@ -116,7 +116,7 @@ impl Client {
             threshold.to_string(),
             signatures_rho(signatures)?,
         ];
-        submit(&self.inner, listing_uri, "setAdmins", &args).await
+        submit(self, listing_uri, "setAdmins", &args).await
     }
 
     /// `ProviderContract("setAdmins")`.
@@ -134,7 +134,7 @@ impl Client {
             threshold.to_string(),
             signatures_rho(signatures)?,
         ];
-        submit(&self.inner, provider_uri, "setAdmins", &args).await
+        submit(self, provider_uri, "setAdmins", &args).await
     }
 
     /// `BookingContract("setAdmins")`.
@@ -152,7 +152,7 @@ impl Client {
             threshold.to_string(),
             signatures_rho(signatures)?,
         ];
-        submit(&self.inner, booking_uri, "setAdmins", &args).await
+        submit(self, booking_uri, "setAdmins", &args).await
     }
 
     /// `BookingContract("arbitrate")` with a bounded deposit split in basis points.
@@ -170,7 +170,7 @@ impl Client {
             signatures_rho(signatures)?,
             quote_string(op.as_str())?,
         ];
-        submit(&self.inner, booking_uri, "arbitrate", &args).await
+        submit(self, booking_uri, "arbitrate", &args).await
     }
 
     /// The payload arguments `setAdmins` signs: the comma-joined key text and threshold.
@@ -187,13 +187,13 @@ fn render_list(args: &[String]) -> String {
 }
 
 async fn submit(
-    inner: &rcash_sdk::Client,
+    client: &Client,
     uri: &RegistryUri,
     arm: &str,
     args: &[String],
 ) -> Result<Write<()>> {
     let term = wire::call_term_signed(uri, arm, args)?;
-    let receipt = wire::deploy_receipt(inner, &term).await?;
+    let receipt = client.execute_write(&term, arm, true).await?;
     let reply = receipt
         .reply
         .clone()

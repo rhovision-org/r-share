@@ -60,7 +60,9 @@ impl Client {
         args: &[String],
     ) -> Result<(Vec<RhoValue>, ReadMeta)> {
         let term = wire::call_term_signed(uri, arm, args)?;
-        let receipt = wire::deploy_receipt(&self.inner, &term).await?;
+        let receipt = self
+            .execute_write(&term, &format!("read:{arm}"), false)
+            .await?;
         let reply = receipt
             .reply
             .ok_or_else(|| SdkError::decode("signed call", "reply", DecodeKind::Missing))?;
@@ -473,7 +475,7 @@ impl Client {
              _ => {{ deployId!(a) }} }} }} }} }}",
             payments.uri
         );
-        let receipt = wire::deploy_receipt(&self.inner, &term).await?;
+        let receipt = self.execute_write(&term, "read:account", false).await?;
         let reply = receipt
             .reply
             .ok_or_else(|| SdkError::decode("account balance", "reply", DecodeKind::Missing))?;

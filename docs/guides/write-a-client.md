@@ -83,6 +83,11 @@ to be final, and decodes the reply. Success requires all three:
 A `(false, reason)` is a refusal. A deploy error is a rollback. An unfinalized outcome is
 unknown; do not resubmit a value-moving deploy blindly.
 
+The SDK implements the stronger protocol: it signs once, persists a receipt before the
+POST, keeps it on timeouts, 429s and 503s, and reads the result only from the finalized
+inclusion block. A finalized error is terminal and still charges phlo. See [Client write
+safety](../reference/client-write-safety.md).
+
 ## Wallets
 
 The WASM facade keeps the key in Rust. The browser stores an encrypted Web3 v3 keystore in

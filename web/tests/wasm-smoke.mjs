@@ -45,6 +45,17 @@ assert(!exported.includes("secret"), "export leaked a secret field");
 const opId = wallet.new_op_id("book", 1_700_000_000_000n);
 assert(/^book-1700000000000-[0-9a-f]{32}$/.test(opId), `bad opId ${opId}`);
 
+// The durable-receipt boundary: a sink can be installed and removed, and receipts can be
+// checked without a key or a network write.
+assert(typeof wallet.set_write_sink === "function", "set_write_sink is not exported");
+assert(typeof wallet.clear_write_sink === "function", "clear_write_sink is not exported");
+assert(typeof wallet.check_write === "function", "check_write is not exported");
+wallet.set_write_sink(async (descriptor) => {
+  const parsed = JSON.parse(descriptor);
+  assert(parsed.phase === "persist", `unexpected sink phase ${parsed.phase}`);
+});
+wallet.clear_write_sink();
+
 const digest = wallet.hash_text("evidence");
 assert(/^[0-9a-f]{64}$/.test(digest), `bad digest ${digest}`);
 

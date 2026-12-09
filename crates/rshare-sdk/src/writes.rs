@@ -130,7 +130,7 @@ impl Client {
         args: &[String],
     ) -> Result<(Vec<RhoValue>, DeployReceipt)> {
         let term = wire::call_term_signed(uri, arm, args)?;
-        let receipt = wire::deploy_receipt(&self.inner, &term).await?;
+        let receipt = self.execute_write(&term, arm, true).await?;
         let reply = receipt
             .reply
             .clone()

@@ -87,6 +87,8 @@ export interface DeployReceipt {
   blockNumber: Height;
   termBytes: number;
   status: string;
+  /** Phlo charged, when the inclusion block reports it. */
+  fee: Amount | null;
 }
 
 export interface WriteEnvelope<T> {

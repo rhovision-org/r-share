@@ -54,6 +54,7 @@
 
 - [Contract map](reference/contract-map.md)
 - [Client architecture](reference/client-architecture.md)
+- [Client write safety](reference/client-write-safety.md)
 - [Type safety and client gates](reference/type-safety.md)
 - [Client reads](reference/client-reads.md)
 - [Discovery and share links](reference/discovery-and-share-links.md)

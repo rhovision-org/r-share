@@ -119,7 +119,7 @@ impl Client {
         let term = FUND_TERM
             .replace("__PAYMENTS__", payments.uri.as_str())
             .replace("__AMOUNT__", &amount.to_string());
-        let receipt = wire::deploy_receipt(&self.inner, &term).await?;
+        let receipt = self.execute_write(&term, "fund", true).await?;
         let reply = receipt
             .reply
             .clone()
@@ -151,7 +151,7 @@ impl Client {
             .replace("__PAYMENTS__", payments.uri.as_str())
             .replace("__AMOUNT__", &amount.to_string())
             .replace("__ADDRESS__", &address);
-        let receipt = wire::deploy_receipt(&self.inner, &term).await?;
+        let receipt = self.execute_write(&term, "withdraw", true).await?;
         let reply = receipt
             .reply
             .clone()

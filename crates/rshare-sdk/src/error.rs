@@ -193,7 +193,28 @@ pub enum SdkError {
         block_hash: Option<String>,
     },
     #[error("deploy {deploy_id} did not settle: {last}")]
-    Unknown { deploy_id: String, last: String },
+    Unknown {
+        deploy_id: String,
+        last: String,
+        block_hash: Option<String>,
+        block_number: Option<i64>,
+    },
+    /// A signed write could not be persisted before it was sent. Nothing was posted.
+    #[error("the signed write could not be saved before sending: {0}")]
+    WriteSink(String),
+    /// The node's chain does not match the manifest pin.
+    #[error("chain identity mismatch in {field}: expected {expected}, node reports {observed}")]
+    ChainIdentity {
+        field: String,
+        expected: String,
+        observed: String,
+    },
+    /// The node's bytes disagree about a deploy's inclusion block.
+    #[error("inconsistent settlement for {deploy_id}: {detail}")]
+    Inconsistent { deploy_id: String, detail: String },
+    /// The node's phlo floor is above the price this client signs at.
+    #[error("the node's phlo floor is {required}; this client signs at {configured}")]
+    PriceFloor { configured: i64, required: i64 },
     #[error("wallet is locked")]
     NoKey,
     #[error("term is {bytes} bytes; the budget is {budget}")]
