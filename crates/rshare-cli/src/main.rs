@@ -1895,13 +1895,27 @@ async fn ensure_native(client: &Client) -> Result<(), CliError> {
 }
 
 async fn ensure_account(client: &Client, need: i64) -> Result<(), CliError> {
-    let balance = client
-        .account_balance()
-        .await
-        .map(|read| read.value.rev_base_units.get())
-        .unwrap_or_default();
+    let owner = client.address()?;
+    let before = client.account_balance().await?.value;
+    if before.owner_id.as_str() != owner {
+        return Err(CliError::Failed("unexpected fixture account owner".into()));
+    }
+    let balance = before.rev_base_units.get();
     if balance < need {
-        client.fund_account_rev(need + 1_000).await?;
+        let amount = need
+            .checked_add(1_000)
+            .ok_or_else(|| CliError::Failed("fixture funding overflow".into()))?;
+        let expected = balance
+            .checked_add(amount)
+            .ok_or_else(|| CliError::Failed("fixture balance overflow".into()))?;
+        let funded = client.fund_account_rev(amount).await?;
+        let after = client.account_balance().await?.value;
+        if after.owner_id != before.owner_id
+            || after.rev_base_units.get() != expected
+            || funded.value != expected
+        {
+            return Err(CliError::Failed("fixture funding did not reconcile".into()));
+        }
     }
     Ok(())
 }
