@@ -1,3 +1,5 @@
+import ast
+import json
 import os
 import subprocess
 import shutil
@@ -87,6 +89,18 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual("--target wasm32-unknown-unknown" in calls, mode == "devnet")
             self.assertNotEqual(*homes)
             self.assertTrue(marker.exists())
+
+    def test_lifecycle_transcript_schema_matches_unchanged_golden(self):
+        root = Path(__file__).resolve().parents[1]
+        tree = ast.parse((root / "harness/unit_lifecycle.py").read_text())
+        run = next(node for node in tree.body
+                   if isinstance(node, ast.FunctionDef) and node.name == "run")
+        returns = [node.value for node in ast.walk(run)
+                   if isinstance(node, ast.Return) and isinstance(node.value, ast.Dict)]
+        self.assertEqual(len(returns), 1)
+        keys = {ast.literal_eval(key) for key in returns[0].keys}
+        golden = json.loads((root / "harness/scenarios/golden/lifecycle.json").read_text())
+        self.assertEqual(keys, set(golden))
 
     def test_required_behavioural_actors_are_not_optional(self):
         required = {

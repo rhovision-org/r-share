@@ -68,7 +68,7 @@ def run() -> dict:
         "arbitrate_outside_dispute": list(arbitrate),
         "resolve_dispute": resolved[0],
         "evidence_hash": state.get("disputeHash"),
-        "evidence_height_positive": state.get("disputeAtHeight") > 0,
+        "dispute_height_positive": state.get("disputeAtHeight") > 0,
     }
 
 
