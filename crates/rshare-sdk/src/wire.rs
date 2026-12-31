@@ -155,7 +155,11 @@ pub async fn deploy_receipt(client: &RcashClient, term: &str) -> Result<DeployRe
         )
         .into());
     };
-    if identity.network_id.as_ref().is_none_or(|id| id.trim().is_empty()) {
+    if identity
+        .network_id
+        .as_ref()
+        .is_none_or(|id| id.trim().is_empty())
+    {
         return Err(rshare_core::RshareError::Manifest(
             "signed deploy requires a reviewed networkId".into(),
         )
@@ -197,9 +201,10 @@ fn receipt_from_outcome(
     let block_number = inclusion.block_number;
     if inclusion.errored {
         return Err(SdkError::DeployFailed {
-            error: inclusion.system_deploy_error.clone().unwrap_or_else(|| {
-                "verified finalized inclusion records a deploy error".into()
-            }),
+            error: inclusion
+                .system_deploy_error
+                .clone()
+                .unwrap_or_else(|| "verified finalized inclusion records a deploy error".into()),
             block_hash,
         });
     }

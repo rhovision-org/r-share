@@ -114,9 +114,10 @@ impl Client {
             Some(pin) => {
                 pin.validate()?;
                 if pin.shard_id != shard {
-                    return Err(
-                        RshareError::Manifest("shard conflicts with chain_identity".into()).into(),
-                    );
+                    return Err(RshareError::Manifest(
+                        "shard conflicts with chain_identity".into(),
+                    )
+                    .into());
                 }
                 Some(ChainIdentity::new(
                     Some(pin.network_id.clone()),
