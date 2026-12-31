@@ -119,7 +119,7 @@ jobs:
   devnet:
     # The behavioural campaign needs Docker, r-cash and a local rholo devnet. It is not
     # run on every PR. Run it manually or on the nightly schedule.
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref_name != 'qualification/r-share-d1-09ac607'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -201,3 +201,167 @@ jobs:
             deployments/client-results.json
             web/test-results
           if-no-files-found: ignore
+
+  # Non-mergeable qualification branch only. This does not replace the complete
+  # historical behavioural campaign or run on main, schedule or pull requests.
+  current-d1-receipt:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'qualification/r-share-d1-09ac607'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      NODE: 54bcb4c041f63dd7fbd5042de56acbf610bf3f8d
+      RUN: "52948810041"
+      ARTIFACT: "18322534076"
+      ZIP: e1331be6bdf55d445f8edcd244b11ba973da40b071751b05a334c65a648c19e4
+      BINARY: 7c11b0bc8115936120c70489d4bfc0d4f319d0c776ed5e4616335a42016e848c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rhovision-org/r-cash
+          ref: 9ab393a2f2a6126855aed40026bec579814bb0c7
+          path: rcash-fixture
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify exact candidate and fixture source provenance
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 09ac607cc5214444773886af5bf07f3733ece571
+          test "$(git -C rcash-fixture rev-parse HEAD)" = 9ab393a2f2a6126855aed40026bec579814bb0c7
+          mkdir -p target/d1-runtime
+          git rev-parse HEAD^ > target/d1-runtime/application.sha
+          git rev-parse HEAD > target/d1-runtime/qualification.sha
+          git -C rcash-fixture rev-parse HEAD > target/d1-runtime/rcash-fixture.sha
+          grep -F '9ab393a2f2a6126855aed40026bec579814bb0c7' Cargo.lock
+      - name: Install pinned Rust in a fresh job-local rustup home
+        run: bash tools/ci_install_rust.sh devnet
+      - name: Build exact test binary and fixture tooling outside namespace
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/fixture-venv"
+          "$RUNNER_TEMP/fixture-venv/bin/python" -m pip install -q -r rcash-fixture/harness/requirements.txt
+          cargo test --locked -p rshare-sdk --lib --no-run --message-format=json > "$RUNNER_TEMP/rshare-d1-test-build.json"
+          jq -ser '[.[] | select(.reason == "compiler-artifact" and .target.name == "rshare_sdk" and .profile.test == true and .executable != null) | .executable] | if length == 1 then .[0] else error("test executable not unique") end' "$RUNNER_TEMP/rshare-d1-test-build.json" > "$RUNNER_TEMP/rshare-d1-test-path"
+      - name: Verify archived current Rholo provenance and binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/rhovision-org/rholo/actions/artifacts/$ARTIFACT" > "$RUNNER_TEMP/rnode-metadata.json"
+          jq -e --arg sha "$NODE" --arg digest "sha256:$ZIP" --argjson id "$ARTIFACT" --argjson run "$RUN" '
+            .id == $id and .expired == false and .workflow_run.id == $run and
+            .workflow_run.head_sha == $sha and .digest == $digest
+          ' "$RUNNER_TEMP/rnode-metadata.json"
+          gh api "repos/rhovision-org/rholo/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/rnode.zip"
+          echo "$ZIP  $RUNNER_TEMP/rnode.zip" | sha256sum -c -
+          python - <<'PYTHON'
+          import os, zipfile
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root / "rnode.zip") as archive:
+              assert set(archive.namelist()) == {"rnode", "rnode.sha256"}
+              archive.extractall(root / "verified-rnode")
+          PYTHON
+          cd "$RUNNER_TEMP/verified-rnode"
+          echo "$BINARY  rnode" | sha256sum -c -
+          grep -Fx "$BINARY  rnode" rnode.sha256
+          chmod +x rnode
+          cd "$GITHUB_WORKSPACE"
+          cp "$RUNNER_TEMP/rnode-metadata.json" target/d1-runtime/node-artifact.json
+          echo "$NODE" > target/d1-runtime/node-source.sha
+          echo "$BINARY" > target/d1-runtime/node-binary.sha
+      - name: Qualify exact current node in disposable loopback-only namespace
+        run: |
+          set -euo pipefail
+          script="$RUNNER_TEMP/qualify-rshare-local-d1.sh"
+          cat > "$script" <<'SH'
+          set -euo pipefail
+          cd "$1"
+          rnode="$2"
+          test_binary="$3"
+          fixture_python="$4"
+          node_commit="$5"
+          export RSHARE_D1_LOCAL_QUALIFY=1
+          test -z "$(ip route show default)"
+          test "$(ip -brief link show | wc -l)" = 1
+          "$rnode" --version 2>&1 | grep -F "$node_commit"
+          test ! -e .devnet
+          umask 077
+          mkdir -p .devnet/genesis
+          (cd rcash-fixture && "$fixture_python" - <<'PYTHON'
+          from pathlib import Path
+          from tools.keygen import DEPLOYER_KEY, DEPLOYER_ADDR, public_key
+          genesis = Path("../.devnet/genesis")
+          (genesis / "validator.key").write_text(DEPLOYER_KEY + "\n")
+          (genesis / "bonds.txt").write_text(public_key(DEPLOYER_KEY).hex() + " 100\n")
+          (genesis / "wallets.txt").write_text(DEPLOYER_ADDR + ",1000000000000\n")
+          PYTHON
+          )
+          "$rnode" run -s --dev-mode --autopropose --no-upnp --host 127.0.0.1 --api-host 127.0.0.1 \
+            --data-dir "$PWD/.devnet/node" --bonds-file "$PWD/.devnet/genesis/bonds.txt" \
+            --wallets-file "$PWD/.devnet/genesis/wallets.txt" \
+            --validator-private-key-path "$PWD/.devnet/genesis/validator.key" \
+            --deployer-private-key "$(cat .devnet/genesis/validator.key)" > .devnet/node.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 90); do
+            kill -0 "$pid"
+            if curl -fsS "http://127.0.0.1:40403/api/blocks/0/0" | jq -e 'any(.[]; .blockNumber == 0 and (.blockHash | length) == 64)' >/dev/null; then break; fi
+            sleep 2
+          done
+          "$fixture_python" - <<'PYTHON'
+          import json, re, urllib.request
+          from pathlib import Path
+          root = Path("target/d1-runtime")
+          def get(path):
+              with urllib.request.urlopen("http://127.0.0.1:40403" + path, timeout=10) as response:
+                  return json.load(response)
+          status = get("/api/v1/status")
+          blocks = get("/api/blocks/0/0")
+          assert isinstance(blocks, list) and len(blocks) == 1, blocks
+          block = blocks[0]
+          genesis = block["blockHash"]
+          assert block["blockNumber"] == 0 and re.fullmatch(r"[0-9a-fA-F]{64}", genesis)
+          assert status["latestBlockNumber"] >= 1
+          network, shard = status["networkId"], status["shardId"]
+          assert network and shard
+          shards = get("/api/v1/shards")["shards"]
+          assert [entry["genesisHash"].lower() for entry in shards if entry["shardId"] == shard] == [genesis.lower()]
+          manifest = {"root_uri": "rho:id:localfixture",
+                      "chain_identity": {"networkId": network, "shardId": shard,
+                                         "genesisBlockHash": genesis}}
+          (root / "local-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          (root / "node-version.json").write_text(json.dumps(status["version"], indent=2) + "\n")
+          PYTHON
+          "$test_binary" d1_runtime_qualification::reviewed_chain_signing_and_receipt --ignored --nocapture --test-threads=1
+          SH
+          chmod 700 "$script"
+          test_binary="$(cat "$RUNNER_TEMP/rshare-d1-test-path")"
+          test -x "$test_binary"
+          sudo unshare --net -- bash -ceu '
+            ip link set lo up
+            exec runuser -u "$1" -- env -i PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin HOME="$2" \
+              bash "$3" "$4" "$5" "$6" "$7" "$8"
+          ' bash "$(id -un)" "$HOME" "$script" "$PWD" "$RUNNER_TEMP/verified-rnode/rnode" "$test_binary" "$RUNNER_TEMP/fixture-venv/bin/python" "$NODE"
+      - name: Preserve non-secret qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rshare-current-d1-receipt
+          path: target/d1-runtime/
+      - name: Retain isolated synthetic node log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rshare-current-d1-node-log
+          path: .devnet/node.log
+          if-no-files-found: ignore
+          include-hidden-files: true

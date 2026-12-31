@@ -332,3 +332,6 @@ fn parse_resolved(
         version,
     })
 }
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod d1_runtime_qualification;
