@@ -149,13 +149,16 @@ in {
           for (@result <- amountCh) {
             match result {
               (true, (observedBrand, amount)) => {
-                if (observedBrand == brand) {
-                  if (amount >= 0) { ret2!((true, amount)) }
-                  else { 1/0 }
-                } else { 1/0 }
+                match (observedBrand == brand, amount) {
+                  (true, Int) => {
+                    if (amount >= 0) { ret2!((true, amount)) }
+                    else { ret2!((false, "invalid branded amount")) }
+                  }
+                  _ => { ret2!((false, "invalid branded amount")) }
+                }
               }
               (false, reason) => { ret2!((false, reason)) }
-              _ => { 1/0 }
+              _ => { ret2!((false, "invalid branded amount")) }
             }
           }
         }

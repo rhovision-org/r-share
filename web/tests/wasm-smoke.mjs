@@ -29,7 +29,25 @@ assert(
   `unexpected signature ${signature}`,
 );
 
-const manifest = JSON.stringify({ root_uri: "rho:id:smoke-root" });
+const unpinned = JSON.stringify({ root_uri: "rho:id:smoke-root" });
+const readOnly = new Rshare("http://127.0.0.1:40403", unpinned);
+let unpinnedRejected = false;
+try {
+  readOnly.create_wallet("smoke-test-password");
+} catch {
+  unpinnedRejected = true;
+}
+assert(unpinnedRejected && !readOnly.is_unlocked(), "unpinned wallet was unlocked");
+
+// Synthetic identity for an offline fixture only. No deploy or network request is made.
+const manifest = JSON.stringify({
+  root_uri: "rho:id:smoke-root",
+  chain_identity: {
+    networkId: "offline-smoke",
+    shardId: "/root",
+    genesisBlockHash: "ab".repeat(32),
+  },
+});
 const wallet = new Rshare("http://127.0.0.1:40403", manifest);
 const document = wallet.create_wallet("smoke-test-password");
 const address = wallet.address();
@@ -37,6 +55,14 @@ assert(address && address.startsWith("1111"), `bad address ${address}`);
 assert(document.includes('"version":3'), "keystore is not v3");
 assert(!document.includes("secret"), "keystore leaked a secret field");
 assert(wallet.is_unlocked(), "wallet did not unlock");
+let rejectedShard = false;
+try {
+  wallet.set_network("/other", 1n, 1n);
+} catch {
+  rejectedShard = true;
+}
+assert(rejectedShard && wallet.is_unlocked(), "shard switch removed the identity pin");
+wallet.set_network("/root", 4000000n, 1n);
 
 const exported = wallet.export_keystore("second-password");
 assert(exported.includes('"crypto"'), "export is not a keystore");
@@ -82,5 +108,12 @@ assert(rejected, "tampered keystore was accepted");
 
 const unlocked = wallet.unlock(document, "smoke-test-password");
 assert(unlocked === address, "unlock returned a different address");
+let rejectedUnlock = false;
+try {
+  readOnly.unlock(document, "smoke-test-password");
+} catch {
+  rejectedUnlock = true;
+}
+assert(rejectedUnlock && !readOnly.is_unlocked(), "unpinned unlock succeeded");
 
 console.log("WASM SMOKE: PASS");

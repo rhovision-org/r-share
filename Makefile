@@ -276,8 +276,8 @@ client-journey: client-fixtures
 
 client-keystores:
 	mkdir -p .devnet/keystores
-	cargo run -q -p rshare-cli -- keystore encrypt --name admin1 --password e2e-admin-password --out .devnet/keystores/admin1.json
-	cargo run -q -p rshare-cli -- keystore encrypt --name admin2 --password e2e-admin-password --out .devnet/keystores/admin2.json
+	cargo run -q -p rshare-cli -- --json keystore encrypt --name admin1 --password e2e-admin-password --out .devnet/keystores/admin1.json > .devnet/keystores/admin1.address.json
+	cargo run -q -p rshare-cli -- --json keystore encrypt --name admin2 --password e2e-admin-password --out .devnet/keystores/admin2.json > .devnet/keystores/admin2.address.json
 
 web-test:
 	cd web && npm test

@@ -1,0 +1,102 @@
+name: current-safe-profile-qualification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/current-safe-profile-qualification.yml'
+      - 'tools/current-safe-profile.sh'
+      - 'harness/**'
+      - 'contracts/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'web/**'
+permissions:
+  contents: read
+  actions: read
+env:
+  CURRENT_NODE: 54bcb4c041f63dd7fbd5042de56acbf610bf3f8d
+  CURRENT_RAIL: 9bcc2121d438bb205e3d44a0fc3e45a2bac22cf1
+jobs:
+  current-safe-profile:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'aria/rshare-current-native-shape-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rhovision-org/r-cash
+          ref: ${{ env.CURRENT_RAIL }}
+          path: r-cash
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: taiki-e/install-action@wasm-pack
+      - name: Prepare exact application and rail dependencies before isolation
+        run: |
+          set -euo pipefail
+          test "$(git -C r-cash rev-parse HEAD)" = "$CURRENT_RAIL"
+          make venv
+          .venv/bin/python -m pip install -r r-cash/harness/requirements.txt
+          .venv/bin/python -m unittest discover -s tests -p test_browser_fixtures.py -v
+          make -C r-cash venv
+          (cd r-cash && cargo +1.95.0 build --locked -p rcash-cli && python tools/build_contracts.py && git diff --exit-code -- contracts/build)
+          cargo +1.95.0 build --locked -p rshare-cli
+          npm ci --prefix web
+          npm --prefix web run wasm:build
+          (cd web && npx playwright install --with-deps chromium)
+      - name: Obtain exact verified Rholo artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifact=18322534076
+          gh api "repos/rhovision-org/rholo/actions/artifacts/$artifact" > "$RUNNER_TEMP/rnode-metadata.json"
+          jq -e --arg sha "$CURRENT_NODE" '
+            .id == 18322534076 and .expired == false and
+            .workflow_run.id == 52948810041 and .workflow_run.head_sha == $sha and
+            .digest == "sha256:e1331be6bdf55d445f8edcd244b11ba973da40b071751b05a334c65a648c19e4"
+          ' "$RUNNER_TEMP/rnode-metadata.json" > /dev/null
+          gh api "repos/rhovision-org/rholo/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/rnode.zip"
+          echo "e1331be6bdf55d445f8edcd244b11ba973da40b071751b05a334c65a648c19e4  $RUNNER_TEMP/rnode.zip" | sha256sum -c -
+          python - <<'PY'
+          import os, zipfile
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root / "rnode.zip") as archive:
+              assert set(archive.namelist()) == {"rnode", "rnode.sha256"}
+              archive.extractall(root / "verified-rnode")
+          PY
+          cd "$RUNNER_TEMP/verified-rnode"
+          echo "7c11b0bc8115936120c70489d4bfc0d4f319d0c776ed5e4616335a42016e848c  rnode" | sha256sum -c -
+          grep -F 7c11b0bc8115936120c70489d4bfc0d4f319d0c776ed5e4616335a42016e848c rnode.sha256
+          chmod +x rnode
+          ./rnode --version 2>&1 | grep -F "$CURRENT_NODE"
+      - name: Run ordinary safe-profile qualification in a loopback-only namespace
+        run: |
+          set -euo pipefail
+          tools_path="$HOME/.cargo/bin:$(dirname "$(command -v node)"):$(dirname "$(command -v wasm-pack)")"
+          sudo unshare --net -- bash -ceu '
+            ip link set lo up
+            exec runuser -u "$1" -- env -i PATH="$6:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$2" bash "$3" "$4" "$4/r-cash" "$5"
+          ' bash "$(id -un)" "$HOME" "$PWD/tools/current-safe-profile.sh" "$PWD" "$RUNNER_TEMP/verified-rnode/rnode" "$tools_path"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: current-safe-profile-results
+          path: |
+            deployments/suite-results.json
+            deployments/current-browser-results.json
+            .devnet/browser-fixture-evidence.json

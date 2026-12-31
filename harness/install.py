@@ -267,6 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         state["profile"] = args.profile
         state["experimental"] = args.profile != DEFAULT_PROFILE
         state["install_order"] = order
+        if node.current_pin() is not None:
+            state["chain_identity"] = node.current_pin()
         manifest.write_text(json.dumps({"root_uri": root_uri, **state}, indent=2) + "\n")
         print(f"install: wrote {manifest}")
         verify_profile(args.profile)

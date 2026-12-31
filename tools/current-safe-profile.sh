@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Draft-only ordinary safe-profile qualification on the exact qualified rail.
+# No public endpoints, real funds, experimental cover or audit-reproduction lane.
+set -euo pipefail
+app="$(realpath "$1")"
+rail="$(realpath "$2")"
+rnode="$(realpath "$3")"
+test "$(git -C "$rail" rev-parse HEAD)" = 9bcc2121d438bb205e3d44a0fc3e45a2bac22cf1
+echo "7c11b0bc8115936120c70489d4bfc0d4f319d0c776ed5e4616335a42016e848c  $rnode" | sha256sum -c -
+test "$(ip -o link show | wc -l)" -eq 1
+test -z "$(ip route show default)"
+cd "$rail"
+test ! -e .devnet
+export RCASH_NET=devnet RCASH_REMOTE=1 RCASH_NODE=http://127.0.0.1:40403 RCASH_SHARD=/root
+export RCASH_DEPLOY_TIMEOUT=120 RCASH_FINALITY_TIMEOUT=120 RCASH_REQUIRE_VERIFIED_RECEIPT=1
+unset RCASH_SIGNING RCASH_GENESIS RCASH_NETWORK_ID
+export CARGO_NET_OFFLINE=true CI=true
+umask 077
+mkdir -p .devnet/genesis
+names="$(cd "$app" && .venv/bin/python tools/check_faucet_receipts.py --names)"
+# All existing named ordinary actors are pre-funded in the disposable genesis,
+# using the qualified native lane's genesis funding mechanism, not fake faucet receipts.
+export RSHARE_EXPECTED_NAMES="$names"
+.venv/bin/python tools/keygen.py --out .devnet/keys.json --names "$names,key12,key13,key14,key15,key16,key17,key18,key19,key20,key21,key22" --count 0
+# Public throwaway devnet-only deployer already defined by the R-Cash keygen.
+.venv/bin/python - <<'PY'
+from pathlib import Path
+import json, os
+from tools.keygen import DEPLOYER_KEY, DEPLOYER_ADDR, public_key
+genesis = Path(".devnet/genesis")
+(genesis / "validator.key").write_text(DEPLOYER_KEY + "\n")
+(genesis / "bonds.txt").write_text(public_key(DEPLOYER_KEY).hex() + " 100\n")
+keys = json.loads(Path(".devnet/keys.json").read_text())
+assert all(f"key{i}" in keys for i in range(12, 23))
+assert set(os.environ["RSHARE_EXPECTED_NAMES"].split(",")) <= keys.keys()
+assert keys["deployer"]["address"] == DEPLOYER_ADDR
+(genesis / "wallets.txt").write_text("".join(k["address"] + ",1000000000000\n" for k in keys.values()))
+PY
+"$rnode" run -s --dev-mode --autopropose --no-upnp --host 127.0.0.1 --api-host 127.0.0.1 --api-port-admin-http 40405             --data-dir "$PWD/.devnet/node"             --bonds-file "$PWD/.devnet/genesis/bonds.txt"             --wallets-file "$PWD/.devnet/genesis/wallets.txt"             --validator-private-key-path "$PWD/.devnet/genesis/validator.key"             --deployer-private-key "$(cat .devnet/genesis/validator.key)" > .devnet/node.log 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+for i in $(seq 1 90); do
+  kill -0 "$pid"
+  if curl -fsS "$RCASH_NODE/api/blocks/0/0" | jq -e 'any(.[]; .blockNumber == 0 and (.blockHash | length) == 64)' >/dev/null; then break; fi
+  sleep 2
+done
+curl -fsS "$RCASH_NODE/api/blocks/0/0" | jq -e 'any(.[]; .blockNumber == 0 and (.blockHash | length) == 64)'
+export RCASH_GENESIS=$(curl -fsS "$RCASH_NODE/api/blocks/0/0" | jq -er 'map(select(.blockNumber == 0))[0].blockHash')
+export RCASH_NETWORK_ID=$(curl -fsS "$RCASH_NODE/api/v1/status" | jq -er 'select(.shardId == "/root") | .networkId | select(length > 0)')
+.venv/bin/python harness/install_testnet.py --node "$RCASH_NODE" --keys .devnet/keys.json             --admin-keys .devnet/keys.json --ops .devnet/ops --state .devnet/v3-install.json             --manifest deployments/devnet-v4.json --min-lock-blocks 10 --fresh
+jq -e '.steps | .["51_lock"] as $lock | .["51_pool"] as $pool |
+  ($lock.deploy_id | type == "string" and length > 0) and
+  ($pool.deploy_id | type == "string" and length > 0) and
+  ($lock.block | type == "string" and length == 64) and
+  ($pool.block | type == "string" and length == 64) and
+  ($lock.uris | length > 0 and all(.[]; type == "string" and startswith("rho:id:"))) and
+  ($pool.uris | length > 0 and all(.[]; type == "string" and startswith("rho:id:")))' .devnet/v3-install.json
+
+cd "$app"
+export RCASH_DIR="$rail" RSHARE_CURRENT_RAIL=1
+export RSHARE_NODE="$RCASH_NODE" RSHARE_SHARD="$RCASH_SHARD" RSHARE_ADMIN=http://127.0.0.1:40405
+make keys install
+make unit-all
+make client-journey
+.venv/bin/python tools/browser_fixtures.py
+npm --prefix web run build
+npm --prefix web run typecheck:e2e
+make client-keystores
+(cd web && npx playwright test --reporter=json > ../deployments/current-browser-results.json)

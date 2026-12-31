@@ -10,10 +10,41 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Result, RshareError};
 use crate::RegistryUri;
 
+/// A reviewed network identity, supplied independently of a node's advertised identity.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChainIdentityPin {
+    pub network_id: String,
+    pub shard_id: String,
+    pub genesis_block_hash: String,
+}
+
+impl ChainIdentityPin {
+    pub fn validate(&self) -> Result<()> {
+        if self.network_id.trim().is_empty()
+            || self.network_id.trim() != self.network_id
+            || self.shard_id.trim().is_empty()
+            || self.shard_id.trim() != self.shard_id
+            || self.genesis_block_hash.len() != 64
+            || !self
+                .genesis_block_hash
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit())
+        {
+            return Err(RshareError::Manifest(
+                "chain_identity requires networkId, shardId and a 64-hex genesisBlockHash".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// A deployment manifest. `components` maps a deploy file to the URIs it registered.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
     pub root_uri: RegistryUri,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_identity: Option<ChainIdentityPin>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub components: BTreeMap<String, Vec<Vec<String>>>,
 }
@@ -35,8 +66,18 @@ impl Manifest {
             .transpose()
             .map_err(|error| RshareError::Manifest(format!("components: {error}")))?
             .unwrap_or_default();
+        let chain_identity: Option<ChainIdentityPin> = value
+            .get("chain_identity")
+            .cloned()
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|error| RshareError::Manifest(format!("chain_identity: {error}")))?;
+        if let Some(pin) = &chain_identity {
+            pin.validate()?;
+        }
         Ok(Self {
             root_uri,
+            chain_identity,
             components,
         })
     }
@@ -70,6 +111,33 @@ mod tests {
     fn components_are_optional() {
         let manifest = Manifest::from_json(r#"{"root_uri":"rho:id:abc123"}"#).unwrap();
         assert!(manifest.components.is_empty());
+    }
+
+    #[test]
+    fn reviewed_identity_round_trips_and_invalid_pins_fail() {
+        let value = serde_json::json!({
+            "root_uri": "rho:id:abc123",
+            "chain_identity": {
+                "networkId": "fixture",
+                "shardId": "/fixture",
+                "genesisBlockHash": "ab".repeat(32)
+            }
+        });
+        let manifest = Manifest::from_json(&value.to_string()).unwrap();
+        assert_eq!(
+            Manifest::from_json(&manifest.to_json().unwrap()).unwrap(),
+            manifest
+        );
+        for (field, invalid) in [
+            ("networkId", serde_json::json!("")),
+            ("shardId", serde_json::json!(" ")),
+            ("genesisBlockHash", serde_json::json!("not-a-hash")),
+            ("genesisBlockHash", serde_json::json!(null)),
+        ] {
+            let mut malformed = value.clone();
+            malformed["chain_identity"][field] = invalid;
+            assert!(Manifest::from_json(&malformed.to_string()).is_err());
+        }
     }
 
     #[test]

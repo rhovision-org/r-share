@@ -52,7 +52,7 @@ impl Rshare {
         Ok(Self {
             node: node.to_string(),
             manifest,
-            shard: Client::DEFAULT_SHARD.to_string(),
+            shard: client.shard().to_string(),
             phlo_limit: Client::DEFAULT_PHLO_LIMIT,
             phlo_price: Client::DEFAULT_PHLO_PRICE,
             client,
@@ -79,9 +79,11 @@ impl Rshare {
 
     /// Drop the key from memory and keep public reads available.
     pub fn lock(&mut self) -> Result<(), JsValue> {
-        self.client = Client::reader(&self.node, self.manifest.clone()).map_err(js)?;
-        self.client
-            .set_network(&self.shard, self.phlo_limit, self.phlo_price);
+        let mut client = Client::reader(&self.node, self.manifest.clone()).map_err(js)?;
+        client
+            .set_network(&self.shard, self.phlo_limit, self.phlo_price)
+            .map_err(js)?;
+        self.client = client;
         Ok(())
     }
 
@@ -124,11 +126,19 @@ impl Rshare {
             .to_string())
     }
 
-    pub fn set_network(&mut self, shard: &str, phlo_limit: i64, phlo_price: i64) {
+    pub fn set_network(
+        &mut self,
+        shard: &str,
+        phlo_limit: i64,
+        phlo_price: i64,
+    ) -> Result<(), JsValue> {
+        self.client
+            .set_network(shard, phlo_limit, phlo_price)
+            .map_err(js)?;
         self.shard = shard.to_string();
         self.phlo_limit = phlo_limit;
         self.phlo_price = phlo_price;
-        self.client.set_network(shard, phlo_limit, phlo_price);
+        Ok(())
     }
 
     pub async fn height(&self) -> Result<String, JsValue> {
@@ -761,7 +771,9 @@ impl Rshare {
 impl Rshare {
     fn rebuild(&mut self, key: KeyPair) -> Result<(), JsValue> {
         let mut client = Client::new(&self.node, self.manifest.clone(), key).map_err(js)?;
-        client.set_network(&self.shard, self.phlo_limit, self.phlo_price);
+        client
+            .set_network(&self.shard, self.phlo_limit, self.phlo_price)
+            .map_err(js)?;
         self.client = client;
         Ok(())
     }
