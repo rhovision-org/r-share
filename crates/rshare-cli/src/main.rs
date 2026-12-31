@@ -772,7 +772,7 @@ async fn client_for(config: &Config, name: Option<&str>) -> Result<Client, CliEr
         Some(key) => Client::new(&config.node, manifest, key)?,
         None => Client::reader(&config.node, manifest)?,
     };
-    Ok(client.with_network(&config.shard, config.phlo_limit, config.phlo_price))
+    Ok(client.with_network(&config.shard, config.phlo_limit, config.phlo_price)?)
 }
 
 fn load_key(config: &Config, name: Option<&str>) -> Result<Option<KeyPair>, CliError> {

@@ -155,3 +155,19 @@ Pages deployment.
 AGPL-3.0-or-later. See `LICENSE` and `THIRD_PARTY_NOTICES.md`. Running a modified version as
 a network service carries the AGPL §13 source-offer obligation. No real funds; not legal or
 financial advice.
+
+### D-1 signing identity (compatibility candidate)
+
+A deployment manifest remains usable for public reads without an identity. Every
+signed SDK/CLI/WASM deploy requires a reviewed `chain_identity` object beside
+`root_uri`, with the exact `networkId`, `shardId` and 64-hex
+`genesisBlockHash`. Obtain these from the trusted deployment record, not from
+the endpoint being connected. The existing CLI `--shard` or browser profile
+must match the reviewed shard. Changing the shard requires a newly reviewed
+manifest; a phlo-only change preserves the pin. Legacy signing is not a fallback.
+A successful receipt requires verified finalized inclusion on the pinned chain.
+
+The synthetic identity in the offline WASM smoke test is not a network profile.
+This candidate does not qualify the existing historical devnet workflow's old
+node and installer pins against current D-1. Current-node behavioral qualification
+remains a separate gate.

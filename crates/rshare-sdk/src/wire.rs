@@ -5,7 +5,8 @@
 
 use rcash_chain::node::DeployStatus;
 use rcash_chain::rho_expr::{Reply, RhoValue};
-use rcash_sdk::Client as RcashClient;
+use rcash_chain::{ChainIdentity, SigningPolicy};
+use rcash_sdk::{Client as RcashClient, DeployOutcome};
 
 use rshare_core::render::{check_project_size, quote_string};
 use rshare_core::{ComponentKey, RegistryUri};
@@ -145,18 +146,61 @@ pub async fn explore_value(client: &RcashClient, term: &str) -> Result<(RhoValue
 /// Sign, submit and wait for a deploy. Returns the receipt even when it carries no reply.
 pub async fn deploy_receipt(client: &RcashClient, term: &str) -> Result<DeployReceipt> {
     check_project_size(term)?;
+    let SigningPolicy::DomainV1 {
+        expected: Some(identity),
+    } = client.signing_policy()
+    else {
+        return Err(rshare_core::RshareError::Manifest(
+            "signed deploy requires a reviewed chain_identity".into(),
+        )
+        .into());
+    };
+    if identity.network_id.as_ref().is_none_or(|id| id.trim().is_empty()) {
+        return Err(rshare_core::RshareError::Manifest(
+            "signed deploy requires a reviewed networkId".into(),
+        )
+        .into());
+    }
     let outcome = client.deploy_term(term).await?;
+    receipt_from_outcome(outcome, term.len(), identity)
+}
+
+fn receipt_from_outcome(
+    outcome: DeployOutcome,
+    term_bytes: usize,
+    identity: &ChainIdentity,
+) -> Result<DeployReceipt> {
     let status_text = outcome.status.status_text();
-    let block_hash = outcome.status.block().map(|block| block.block_hash.clone());
-    let block_number = outcome
-        .status
-        .block()
-        .map(|block| block.block_number)
-        .unwrap_or_default();
-    if !outcome.finalized {
+    let Some(inclusion) = outcome.inclusion.as_ref().filter(|_| outcome.finalized) else {
         return Err(SdkError::Unknown {
             deploy_id: outcome.deploy_id,
-            last: status_text,
+            last: format!("no verified finalized inclusion: {status_text}"),
+        });
+    };
+    if inclusion.genesis_hash != Some(identity.genesis_hash)
+        || inclusion.shard_id != identity.shard_id
+    {
+        return Err(SdkError::Unknown {
+            deploy_id: outcome.deploy_id,
+            last: "finalized inclusion does not match reviewed chain_identity".into(),
+        });
+    }
+    if outcome.status.block().is_none_or(|block| {
+        block.block_hash != inclusion.block_hash || block.block_number != inclusion.block_number
+    }) {
+        return Err(SdkError::Unknown {
+            deploy_id: outcome.deploy_id,
+            last: "provisional status contradicts verified finalized inclusion".into(),
+        });
+    }
+    let block_hash = Some(inclusion.block_hash.clone());
+    let block_number = inclusion.block_number;
+    if inclusion.errored {
+        return Err(SdkError::DeployFailed {
+            error: inclusion.system_deploy_error.clone().unwrap_or_else(|| {
+                "verified finalized inclusion records a deploy error".into()
+            }),
+            block_hash,
         });
     }
     let reply = match &outcome.status {
@@ -184,7 +228,7 @@ pub async fn deploy_receipt(client: &RcashClient, term: &str) -> Result<DeployRe
         finalized: true,
         block_hash,
         block_number,
-        term_bytes: term.len(),
+        term_bytes,
         status_text,
         reply,
     })
@@ -214,6 +258,69 @@ mod tests {
 
     fn uri() -> RegistryUri {
         RegistryUri::new("rho:id:abc123").unwrap()
+    }
+
+    #[test]
+    fn receipt_requires_verified_inclusion_on_the_reviewed_chain() {
+        use rcash_chain::node::{BlockInfo, VerifiedInclusion};
+        use rcash_chain::GenesisHash;
+
+        let genesis = GenesisHash::parse_hex(&"ab".repeat(32)).unwrap();
+        let identity = ChainIdentity::new(Some("fixture".into()), "/fixture", genesis).unwrap();
+        let status = DeployStatus::ProcessedWithSuccess {
+            deploy_result: vec![],
+            block: BlockInfo {
+                block_hash: "verified".into(),
+                block_number: 8,
+                shard_id: "/fixture".into(),
+                timestamp: 0,
+            },
+        };
+        let included = VerifiedInclusion {
+            block_hash: "verified".into(),
+            block_number: 8,
+            shard_id: "/fixture".into(),
+            genesis_hash: Some(genesis),
+            errored: false,
+            system_deploy_error: None,
+        };
+        let outcome = |inclusion| DeployOutcome {
+            deploy_id: "fixture-id".into(),
+            status: status.clone(),
+            finalized: true,
+            inclusion,
+        };
+        assert!(matches!(
+            receipt_from_outcome(outcome(None), 1, &identity),
+            Err(SdkError::Unknown { .. })
+        ));
+        let mut wrong = included.clone();
+        wrong.genesis_hash = Some(GenesisHash::parse_hex(&"cd".repeat(32)).unwrap());
+        assert!(matches!(
+            receipt_from_outcome(outcome(Some(wrong)), 1, &identity),
+            Err(SdkError::Unknown { .. })
+        ));
+        let mut wrong = included.clone();
+        wrong.shard_id = "/other".into();
+        assert!(matches!(
+            receipt_from_outcome(outcome(Some(wrong)), 1, &identity),
+            Err(SdkError::Unknown { .. })
+        ));
+        let mut wrong = included.clone();
+        wrong.block_hash = "other-block".into();
+        assert!(matches!(
+            receipt_from_outcome(outcome(Some(wrong)), 1, &identity),
+            Err(SdkError::Unknown { .. })
+        ));
+        let mut failed = included.clone();
+        failed.errored = true;
+        assert!(matches!(
+            receipt_from_outcome(outcome(Some(failed)), 1, &identity),
+            Err(SdkError::DeployFailed { .. })
+        ));
+        let receipt = receipt_from_outcome(outcome(Some(included)), 1, &identity).unwrap();
+        assert_eq!(receipt.block_hash.as_deref(), Some("verified"));
+        assert_eq!(receipt.block_number, 8);
     }
 
     #[test]

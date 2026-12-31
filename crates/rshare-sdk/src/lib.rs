@@ -18,10 +18,10 @@ use std::sync::Mutex;
 
 use rcash_chain::node::pool::{DiscoveryMode, PoolOptions};
 use rcash_chain::node::NodeClient;
-use rcash_chain::KeyPair;
+use rcash_chain::{ChainIdentity, GenesisHash, KeyPair};
 use rcash_sdk::Client as RcashClient;
 
-use rshare_core::{ComponentKey, Manifest, RegistryUri};
+use rshare_core::{ComponentKey, Manifest, RegistryUri, RshareError};
 
 pub use error::{DecodeError, DecodeKind, RefusalCode, SdkError};
 pub use models::{
@@ -69,11 +69,16 @@ impl Client {
 
     /// Connect for public reads.
     pub fn reader(node: &str, manifest: Manifest) -> Result<Self, SdkError> {
+        let shard = manifest
+            .chain_identity
+            .as_ref()
+            .map_or(Self::DEFAULT_SHARD, |pin| pin.shard_id.as_str())
+            .to_owned();
         Self::build(
             node,
             manifest,
             None,
-            Self::DEFAULT_SHARD,
+            &shard,
             Self::DEFAULT_PHLO_LIMIT,
             Self::DEFAULT_PHLO_PRICE,
         )
@@ -81,11 +86,16 @@ impl Client {
 
     /// Connect with a signing key.
     pub fn new(node: &str, manifest: Manifest, key: KeyPair) -> Result<Self, SdkError> {
+        let shard = manifest
+            .chain_identity
+            .as_ref()
+            .map_or(Self::DEFAULT_SHARD, |pin| pin.shard_id.as_str())
+            .to_owned();
         Self::build(
             node,
             manifest,
             Some(key),
-            Self::DEFAULT_SHARD,
+            &shard,
             Self::DEFAULT_PHLO_LIMIT,
             Self::DEFAULT_PHLO_PRICE,
         )
@@ -100,9 +110,34 @@ impl Client {
         phlo_limit: i64,
         phlo_price: i64,
     ) -> Result<Self, SdkError> {
-        let inner = RcashClient::with_node(node, key)
+        let identity = match &manifest.chain_identity {
+            Some(pin) => {
+                pin.validate()?;
+                if pin.shard_id != shard {
+                    return Err(
+                        RshareError::Manifest("shard conflicts with chain_identity".into()).into(),
+                    );
+                }
+                Some(ChainIdentity::new(
+                    Some(pin.network_id.clone()),
+                    pin.shard_id.clone(),
+                    GenesisHash::parse_hex(&pin.genesis_block_hash)?,
+                )?)
+            }
+            None if key.is_some() => {
+                return Err(RshareError::Manifest(
+                    "signing requires a reviewed chain_identity".into(),
+                )
+                .into());
+            }
+            None => None,
+        };
+        let mut inner = RcashClient::with_node(node, key)
             .with_shard(shard)
             .with_phlo(phlo_limit, phlo_price);
+        if let Some(identity) = identity {
+            inner = inner.with_network_identity(identity);
+        }
         Ok(Self {
             inner,
             manifest,
@@ -126,18 +161,37 @@ impl Client {
     }
 
     /// Change the shard and phlo policy used by subsequent writes.
-    pub fn with_network(mut self, shard: &str, phlo_limit: i64, phlo_price: i64) -> Self {
-        self.set_network(shard, phlo_limit, phlo_price);
-        self
+    pub fn with_network(
+        mut self,
+        shard: &str,
+        phlo_limit: i64,
+        phlo_price: i64,
+    ) -> Result<Self, SdkError> {
+        self.set_network(shard, phlo_limit, phlo_price)?;
+        Ok(self)
     }
 
-    /// Change the network in place (the WASM facade keeps one client handle).
-    pub fn set_network(&mut self, shard: &str, phlo_limit: i64, phlo_price: i64) {
+    /// Change the network in place, preserving the reviewed shard/genesis pin.
+    pub fn set_network(
+        &mut self,
+        shard: &str,
+        phlo_limit: i64,
+        phlo_price: i64,
+    ) -> Result<(), SdkError> {
+        if self
+            .manifest
+            .chain_identity
+            .as_ref()
+            .is_some_and(|pin| pin.shard_id != shard)
+        {
+            return Err(RshareError::Manifest("shard conflicts with chain_identity".into()).into());
+        }
         self.inner
             .set_network(shard.to_string(), phlo_limit, phlo_price);
         self.shard = shard.to_string();
         self.phlo_limit = phlo_limit;
         self.phlo_price = phlo_price;
+        Ok(())
     }
 
     /// The signing key, for the WASM facade's keystore export. Never serialized to JS.
