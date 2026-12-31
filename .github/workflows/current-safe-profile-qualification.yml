@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/current-safe-profile-qualification.yml'
       - 'tools/current-safe-profile.sh'
+      - 'tools/current_safe_groups.py'
       - 'harness/**'
       - 'contracts/**'
       - 'crates/**'
@@ -17,10 +18,30 @@ env:
   CURRENT_NODE: 54bcb4c041f63dd7fbd5042de56acbf610bf3f8d
   CURRENT_RAIL: 9bcc2121d438bb205e3d44a0fc3e45a2bac22cf1
 jobs:
-  current-safe-profile:
+  plan:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'aria/rshare-current-native-shape-review'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - id: plan
+        run: |
+          set -euo pipefail
+          groups=$(python3 tools/current_safe_groups.py --matrix)
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+  current-safe-profile:
+    needs: plan
+    name: devnet (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.groups) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,18 +62,25 @@ jobs:
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
       - uses: actions/setup-node@v4
+        if: matrix.group == 'clients'
         with:
           node-version: 22
       - uses: taiki-e/install-action@wasm-pack
+        if: matrix.group == 'clients'
       - name: Prepare exact application and rail dependencies before isolation
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           test "$(git -C r-cash rev-parse HEAD)" = "$CURRENT_RAIL"
           make venv
           .venv/bin/python -m pip install -r r-cash/harness/requirements.txt
           .venv/bin/python -m unittest discover -s tests -p test_browser_fixtures.py -v
           make -C r-cash venv
           (cd r-cash && cargo +1.95.0 build --locked -p rcash-cli && python tools/build_contracts.py && git diff --exit-code -- contracts/build)
+      - name: Prepare CLI, WASM and browser dependencies
+        if: matrix.group == 'clients'
+        run: |
+          set -euo pipefail
           cargo +1.95.0 build --locked -p rshare-cli
           npm ci --prefix web
           npm --prefix web run wasm:build
@@ -85,18 +113,27 @@ jobs:
           chmod +x rnode
           ./rnode --version 2>&1 | grep -F "$CURRENT_NODE"
       - name: Run ordinary safe-profile qualification in a loopback-only namespace
+        env:
+          GROUP: ${{ matrix.group }}
         run: |
           set -euo pipefail
-          tools_path="$HOME/.cargo/bin:$(dirname "$(command -v node)"):$(dirname "$(command -v wasm-pack)")"
+          tools_path="$HOME/.cargo/bin"
+          if [[ "$GROUP" == clients ]]; then
+            tools_path="$tools_path:$(dirname "$(command -v node)"):$(dirname "$(command -v wasm-pack)")"
+          fi
           sudo unshare --net -- bash -ceu '
             ip link set lo up
-            exec runuser -u "$1" -- env -i PATH="$6:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$2" bash "$3" "$4" "$4/r-cash" "$5"
-          ' bash "$(id -un)" "$HOME" "$PWD/tools/current-safe-profile.sh" "$PWD" "$RUNNER_TEMP/verified-rnode/rnode" "$tools_path"
+            exec runuser -u "$1" -- env -i PATH="$6:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" HOME="$2" bash "$3" "$4" "$4/r-cash" "$5" "$7"
+          ' bash "$(id -un)" "$HOME" "$PWD/tools/current-safe-profile.sh" "$PWD" "$RUNNER_TEMP/verified-rnode/rnode" "$tools_path" "$GROUP"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: current-safe-profile-results
+          name: current-safe-profile-${{ matrix.group }}
+          if-no-files-found: error
+          include-hidden-files: true
           path: |
+            deployments/current-devnet.json
+            deployments/client-results.json
             deployments/suite-results.json
             deployments/suite-progress.json
             deployments/current-browser-results.json

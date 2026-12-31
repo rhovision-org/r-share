@@ -10,6 +10,11 @@ qualification_stage started isolated-setup
 app="$(realpath "$1")"
 rail="$(realpath "$2")"
 rnode="$(realpath "$3")"
+group="${4:-all}"
+if [[ "$group" != clients && "$group" != all ]]; then
+  suites=$("$app/.venv/bin/python" "$app/tools/current_safe_groups.py" "$group")
+  test -n "$suites"
+fi
 test "$(git -C "$rail" rev-parse HEAD)" = 9bcc2121d438bb205e3d44a0fc3e45a2bac22cf1
 echo "7c11b0bc8115936120c70489d4bfc0d4f319d0c776ed5e4616335a42016e848c  $rnode" | sha256sum -c -
 test "$(ip -o link show | wc -l)" -eq 1
@@ -52,6 +57,11 @@ done
 curl -fsS "$RCASH_NODE/api/blocks/0/0" | jq -e 'any(.[]; .blockNumber == 0 and (.blockHash | length) == 64)'
 export RCASH_GENESIS=$(curl -fsS "$RCASH_NODE/api/blocks/0/0" | jq -er 'map(select(.blockNumber == 0))[0].blockHash')
 export RCASH_NETWORK_ID=$(curl -fsS "$RCASH_NODE/api/v1/status" | jq -er 'select(.shardId == "/root") | .networkId | select(length > 0)')
+jq -n --arg group "$group" --arg app "$(git -C "$app" rev-parse HEAD)" \
+  --arg rail "$(git -C "$rail" rev-parse HEAD)" --arg genesis "$RCASH_GENESIS" \
+  --arg network "$RCASH_NETWORK_ID" --arg shard "$RCASH_SHARD" \
+  '{group:$group, app:$app, rail:$rail, genesis:$genesis, network:$network, shard:$shard}' \
+  > "$app/deployments/current-devnet.json"
 qualification_stage completed isolated-setup
 qualification_stage started rail-install
 .venv/bin/python harness/install_testnet.py --node "$RCASH_NODE" --keys .devnet/keys.json             --admin-keys .devnet/keys.json --ops .devnet/ops --state .devnet/v3-install.json             --manifest deployments/devnet-v4.json --min-lock-blocks 10 --fresh
@@ -71,9 +81,22 @@ export RSHARE_NODE="$RCASH_NODE" RSHARE_SHARD="$RCASH_SHARD" RSHARE_ADMIN=http:/
 qualification_stage started app-install
 make keys install
 qualification_stage completed app-install
-qualification_stage started ordinary-suites
-make unit-all
-qualification_stage completed ordinary-suites
+if [[ "$group" != clients ]]; then
+  qualification_stage started ordinary-suites
+  if [[ "$group" == all ]]; then
+    make unit-all
+    suites=$(.venv/bin/python -c 'from harness.run_suites import DEFAULT; print(",".join(DEFAULT))')
+  else
+    .venv/bin/python harness/run_suites.py --suites "$suites"
+  fi
+  jq -e --arg suites "$suites" '
+    .profile == "safe" and .experimental == false and
+    ([.results[].suite] == ($suites | split(","))) and
+    all(.results[]; .status == "pass" and .returncode == 0)
+  ' deployments/suite-results.json
+  qualification_stage completed ordinary-suites
+  if [[ "$group" != all ]]; then exit 0; fi
+fi
 qualification_stage started cli-journey
 make client-journey
 qualification_stage completed cli-journey
@@ -85,4 +108,6 @@ make client-keystores
 qualification_stage completed browser-preparation
 qualification_stage started browser-journeys
 (cd web && npx playwright test --reporter=json > ../deployments/current-browser-results.json)
+jq -e '.stats.expected > 0 and .stats.unexpected == 0 and .stats.skipped == 0 and .stats.flaky == 0' \
+  deployments/current-browser-results.json
 qualification_stage completed browser-journeys
