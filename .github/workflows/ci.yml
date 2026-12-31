@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, qualification/r-share-d1-09ac607]
   pull_request:
   workflow_dispatch:
   schedule:
@@ -220,7 +220,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -234,10 +234,12 @@ jobs:
       - name: Verify exact candidate and fixture source provenance
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 09ac607cc5214444773886af5bf07f3733ece571
+          base=09ac607cc5214444773886af5bf07f3733ece571
+          test "$(git rev-parse HEAD~2)" = "$base"
+          test "$(git diff --name-only "$base" HEAD | sort | paste -sd ',' -)" = ".github/workflows/ci.yml,crates/rshare-sdk/src/d1_runtime_qualification.rs,crates/rshare-sdk/src/lib.rs"
           test "$(git -C rcash-fixture rev-parse HEAD)" = 9ab393a2f2a6126855aed40026bec579814bb0c7
           mkdir -p target/d1-runtime
-          git rev-parse HEAD^ > target/d1-runtime/application.sha
+          git rev-parse "$base" > target/d1-runtime/application.sha
           git rev-parse HEAD > target/d1-runtime/qualification.sha
           git -C rcash-fixture rev-parse HEAD > target/d1-runtime/rcash-fixture.sha
           grep -F '9ab393a2f2a6126855aed40026bec579814bb0c7' Cargo.lock

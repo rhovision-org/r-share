@@ -25,12 +25,8 @@ async fn reviewed_chain_signing_and_receipt() {
     .unwrap();
     let pin = manifest.chain_identity.as_ref().unwrap();
     let genesis = GenesisHash::parse_hex(&pin.genesis_block_hash).unwrap();
-    let identity = ChainIdentity::new(
-        Some(pin.network_id.clone()),
-        pin.shard_id.clone(),
-        genesis,
-    )
-    .unwrap();
+    let identity =
+        ChainIdentity::new(Some(pin.network_id.clone()), pin.shard_id.clone(), genesis).unwrap();
     let client = Client::new(NODE, manifest.clone(), KeyPair::generate().unwrap()).unwrap();
     let shards = client.node().shards().await.unwrap();
     assert_eq!(
@@ -109,8 +105,7 @@ async fn reviewed_chain_signing_and_receipt() {
         .as_mut()
         .unwrap()
         .genesis_block_hash = wrong.to_hex();
-    let wrong_client =
-        Client::new(NODE, wrong_manifest, KeyPair::generate().unwrap()).unwrap();
+    let wrong_client = Client::new(NODE, wrong_manifest, KeyPair::generate().unwrap()).unwrap();
     let err = wire::deploy_receipt(&wrong_client.inner, term)
         .await
         .unwrap_err();
