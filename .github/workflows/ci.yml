@@ -1,170 +1,75 @@
-name: ci
-
+name: Historical browser qualification (isolated)
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-  schedule:
-    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
 
 jobs:
-  static:
+  browser-historical:
+    if: github.ref == 'refs/heads/qualification/r-share-historical-browser'
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: make venv
-      - run: make spec-check
-      - run: make audit-check
-      - run: .venv/bin/python -m unittest discover -s tests -p 'test_devnet_bootstrap.py' -v
-
-  formal:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: leanprover/lean-action@v1
-        with:
-          lake-package-directory: spec/lean
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python3 -m pip install -r harness/requirements.txt
-      - run: python3 tools/check_lean.py
-      - run: python3 tools/check_vectors.py
-      - run: python3 tools/check_flows.py
-
-  parse:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: rchain-community/rchain-rust
-          ref: e2d073dcd02f1e560ccb84749937138a1e184b0b
-          path: rnode-rust
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install pinned Rust in a fresh job-local rustup home
-        run: bash tools/ci_install_rust.sh parse
-      - name: Install protobuf compiler for the node parser build
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
-      - run: make venv
-      - run: make build
-      - name: Parse built and rendered terms with the node parser
-        env:
-          RCHAIN_RUST_DIR: ${{ github.workspace }}/rnode-rust
-        run: make parse-check
-
-  docs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: dtolnay/rust-toolchain@1.95.0
-      - name: Cache mdBook
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/mdbook
-            ~/.cargo/registry
-          key: mdbook-0.5.4-${{ runner.os }}
-      - name: Install mdBook 0.5.4
-        run: |
-          if ! command -v mdbook >/dev/null; then
-            cargo install mdbook --locked --version 0.5.4
-          fi
-          mdbook --version
-      - run: make docs-check PY=python3
-
-  client:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.95.0
-        with:
-          targets: wasm32-unknown-unknown
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@wasm-pack
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Rust format and lint
-        run: make client-lint
-      - name: Rust tests
-        run: make client-test
-      - name: WASM type check
-        run: make client-wasm
-      - name: Web dependencies
-        run: npm ci --prefix web
-      - name: Build WASM
-        run: npm --prefix web run wasm:build
-      - name: WASM smoke (offline)
-        run: npm --prefix web run test:wasm
-      - name: Web typecheck
-        run: npm --prefix web run typecheck
-      - name: Web unit tests
-        run: npm --prefix web test
-      - name: Web build
-        run: npm --prefix web run build
-
-  devnet:
-    # The behavioural campaign needs Docker, r-cash and a local rholo devnet. It is not
-    # run on every PR. Run it manually or on the nightly schedule.
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     env:
       RCASH_DIR: ${{ github.workspace }}/rholo
       RHOLO_DIR: ${{ github.workspace }}/rnode-rust
+      RSHARE_NODE: http://localhost:40403
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: rhovision-org/r-cash
           ref: 49b441dea4f5561992387ed670ab263fcd5dd164
           path: rholo
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: rchain-community/rchain-rust
           ref: e2d073dcd02f1e560ccb84749937138a1e184b0b
           path: rnode-rust
+          persist-credentials: false
+      - name: Verify historical source and browser-only diff
+        run: |
+          set -euo pipefail
+          baseline=e91aa7b9a7830e27e38e2f57805fdda9482ef1c8
+          test "$(git rev-parse HEAD^)" = "$baseline"
+          test "$(git -C "$RCASH_DIR" rev-parse HEAD)" = 49b441dea4f5561992387ed670ab263fcd5dd164
+          test "$(git -C "$RHOLO_DIR" rev-parse HEAD)" = e2d073dcd02f1e560ccb84749937138a1e184b0b
+          test "$(git diff --name-only "$baseline" HEAD | sort | paste -sd ',' -)" = ".github/workflows/ci.yml,Makefile,tests/test_browser_fixtures.py,tools/browser_fixtures.py,web/e2e/admin-multisig.spec.ts"
+          mkdir -p target/historical-browser
+          git rev-parse HEAD > target/historical-browser/candidate.sha
+          echo "$baseline" > target/historical-browser/historical.sha
+          git -C "$RCASH_DIR" rev-parse HEAD > target/historical-browser/rail.sha
+          git -C "$RHOLO_DIR" rev-parse HEAD > target/historical-browser/node.sha
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check focused fixture regressions
+        run: python -m unittest discover -s tests -p test_browser_fixtures.py -v
       - name: Install pinned Rust in a fresh job-local rustup home
         run: bash tools/ci_install_rust.sh devnet
       - name: r-share harness dependencies
         run: make venv
       - name: r-cash harness dependencies
         run: make -C "$RCASH_DIR" venv
-      - name: Build the rholo devnet image
+      - name: Build the historical pinned devnet image
         run: make -C "$RCASH_DIR" image RHOLO_DIR="$RHOLO_DIR"
-      - name: Start the devnet and wait for finalized-state readiness
+      - name: Start disposable devnet and wait for finalized-state readiness
         run: |
           make devnet
           .venv/bin/python harness/preflight.py --wait 300 --require-finalized
-      - name: Generate and verify fresh r-cash devnet keys
+      - name: Generate and verify fresh synthetic r-cash devnet keys
         run: |
           test ! -e "$RCASH_DIR/.devnet/keys.json"
           make rcash-keys
           .venv/bin/python tools/check_faucet_receipts.py "$RCASH_DIR/.devnet/keys.json"
-      - name: Bootstrap the r-cash rail
+      - name: Bootstrap the exact historical r-cash rail
         run: make rcash-bootstrap
-      - name: Install r-share
+      - name: Install exact historical r-share
         run: make keys install
-      - name: Run behavioural suites
-        run: make unit-all
-      - name: Run audit reproductions
-        run: make audit-dynamic
       - uses: taiki-e/install-action@wasm-pack
       - uses: actions/setup-node@v4
         with:
@@ -173,31 +78,33 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install web dependencies
         run: npm ci --prefix web
-      - name: Create client fixtures and catalogue
-        run: make client-fixtures
-      - name: Run the client journey
-        run: make client-journey
-      - name: Build the web app
-        run: npm --prefix web run build
-      - name: Create encrypted admin profiles for the browser journey
+      - name: Reproduce consumed fixture and verify a separate free browser catalogue
+        run: |
+          make client-fixtures
+          .venv/bin/python tools/browser_fixtures.py --consume-fixture
+          cp .devnet/browser-fixture-evidence.json target/historical-browser/
+      - name: Build web and typecheck exact browser specs
+        run: |
+          npm --prefix web run build
+          npm --prefix web run typecheck:e2e
+          npm --prefix web run lint
+      - name: Create encrypted synthetic admin profiles and CLI-derived public identities
         run: make client-keystores
       - name: Install Playwright Chromium
         run: cd web && npx playwright install --with-deps chromium
-      - name: Run browser journeys
-        run: cd web && npx playwright test
+      - name: Run all three original browser journeys
+        run: cd web && npx playwright test --reporter=json > ../target/historical-browser/browser-results.json
       - name: Devnet diagnostics
         if: failure()
         run: |
           docker ps -a || true
           curl -s http://localhost:40403/api/v1/status || true
           curl -s http://localhost:40405/api/v1/status || true
-          ls -la .devnet "$RCASH_DIR/.devnet" "$RCASH_DIR/deployments" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: suite-results
+          name: historical-browser-qualification
           path: |
-            deployments/suite-results.json
-            deployments/client-results.json
+            target/historical-browser/
             web/test-results
-          if-no-files-found: ignore
+          if-no-files-found: error
