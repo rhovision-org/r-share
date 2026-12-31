@@ -162,7 +162,21 @@ contract resolveComponent(@key, ret) = {
       } |
 
       contract Bond(@"balance", ret2) = {
-        @escrowPurse!("getCurrentAmount", *ret2)
+        new amountCh in {
+          @escrowPurse!("getCurrentAmount", *amountCh) |
+          for (@result <- amountCh) {
+            match result {
+              (true, (observedBrand, amount)) => {
+                if (observedBrand == brand) {
+                  if (amount >= 0) { ret2!((true, amount)) }
+                  else { 1/0 }
+                } else { 1/0 }
+              }
+              (false, reason) => { ret2!((false, reason)) }
+              _ => { 1/0 }
+            }
+          }
+        }
       } |
 
       contract Bond(@"info", ret2) = {
@@ -224,8 +238,8 @@ contract resolveComponent(@key, ret) = {
                                                        payment, *mCh) |
                                               for (@m <- mCh) {
                                                 match m {
-                                                  (true, measured) => {
-                                                    if (measured != expected) {
+                                                  (true, (observedBrand, measured)) => {
+                                                    if ((observedBrand, measured) != (brand, expected)) {
                                                       1/0
                                                     } else {
                                                       new depCh in {

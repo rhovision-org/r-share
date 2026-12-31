@@ -196,8 +196,8 @@ in {
                                 @issuer!("getAmountOf", *payment, *aCh) |
                                 for (@a <- aCh) {
                                   match a {
-                                    (true, amount) => {
-                                      if (amount != expected) {
+                                    (true, (observedBrand, amount)) => {
+                                      if ((observedBrand, amount) != (brand, expected)) {
                                         holdRefuse!(*payment, "amount", *ret)
                                       } else {
                                         for (@s <- holdEscrowState) {
