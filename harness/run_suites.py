@@ -17,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "deployments" / "suite-results.json"
+PROGRESS = ROOT / "deployments" / "suite-progress.json"
 
 SUITES = {
     "root": "unit_root.py",
@@ -87,6 +88,19 @@ def run(name: str) -> dict:
     }
 
 
+def utc_now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def checkpoint(progress: dict) -> None:
+    """Persist only suite lifecycle metadata, never child output or payloads."""
+    PROGRESS.parent.mkdir(parents=True, exist_ok=True)
+    progress["updated_at"] = utc_now()
+    temporary = PROGRESS.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(progress, indent=2) + "\n")
+    temporary.replace(PROGRESS)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--suites", default=None,
@@ -109,7 +123,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"run_suites: unknown suites {unknown}", file=sys.stderr)
         return 1
 
-    results = [run(name) for name in names]
+    results = []
+    progress = {"selected_suites": names, "active": None, "completed": []}
+    checkpoint(progress)
+    for name in names:
+        started_at = utc_now()
+        progress["active"] = {"suite": name, "started_at": started_at}
+        checkpoint(progress)
+        print(f"run_suites: started {name} at {started_at}", flush=True)
+        result = run(name)
+        results.append(result)
+        completed_at = utc_now()
+        progress["completed"].append({
+            "suite": name,
+            "started_at": started_at,
+            "completed_at": completed_at,
+            "seconds": result["seconds"],
+            "status": result["status"],
+        })
+        progress["active"] = None
+        checkpoint(progress)
+        print(f"run_suites: completed {name} ({result['status']}, {result['seconds']}s)",
+              flush=True)
     payload = {
         "node": os.environ.get("RSHARE_NODE", "http://localhost:40403"),
         "profile": "cover-demo" if args.experimental else "safe",

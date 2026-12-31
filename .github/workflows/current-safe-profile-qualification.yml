@@ -98,5 +98,6 @@ jobs:
           name: current-safe-profile-results
           path: |
             deployments/suite-results.json
+            deployments/suite-progress.json
             deployments/current-browser-results.json
             .devnet/browser-fixture-evidence.json

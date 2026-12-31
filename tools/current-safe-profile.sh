@@ -2,6 +2,11 @@
 # Draft-only ordinary safe-profile qualification on the exact qualified rail.
 # No public endpoints, real funds, experimental cover or audit-reproduction lane.
 set -euo pipefail
+# Progress metadata only; never emit arguments, payloads or child output.
+qualification_stage() {
+  printf 'qualification-stage: %s %s at %s\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+qualification_stage started isolated-setup
 app="$(realpath "$1")"
 rail="$(realpath "$2")"
 rnode="$(realpath "$3")"
@@ -47,6 +52,8 @@ done
 curl -fsS "$RCASH_NODE/api/blocks/0/0" | jq -e 'any(.[]; .blockNumber == 0 and (.blockHash | length) == 64)'
 export RCASH_GENESIS=$(curl -fsS "$RCASH_NODE/api/blocks/0/0" | jq -er 'map(select(.blockNumber == 0))[0].blockHash')
 export RCASH_NETWORK_ID=$(curl -fsS "$RCASH_NODE/api/v1/status" | jq -er 'select(.shardId == "/root") | .networkId | select(length > 0)')
+qualification_stage completed isolated-setup
+qualification_stage started rail-install
 .venv/bin/python harness/install_testnet.py --node "$RCASH_NODE" --keys .devnet/keys.json             --admin-keys .devnet/keys.json --ops .devnet/ops --state .devnet/v3-install.json             --manifest deployments/devnet-v4.json --min-lock-blocks 10 --fresh
 jq -e '.steps | .["51_lock"] as $lock | .["51_pool"] as $pool |
   ($lock.deploy_id | type == "string" and length > 0) and
@@ -56,14 +63,26 @@ jq -e '.steps | .["51_lock"] as $lock | .["51_pool"] as $pool |
   ($lock.uris | length > 0 and all(.[]; type == "string" and startswith("rho:id:"))) and
   ($pool.uris | length > 0 and all(.[]; type == "string" and startswith("rho:id:")))' .devnet/v3-install.json
 
+qualification_stage completed rail-install
+
 cd "$app"
 export RCASH_DIR="$rail" RSHARE_CURRENT_RAIL=1
 export RSHARE_NODE="$RCASH_NODE" RSHARE_SHARD="$RCASH_SHARD" RSHARE_ADMIN=http://127.0.0.1:40405
+qualification_stage started app-install
 make keys install
+qualification_stage completed app-install
+qualification_stage started ordinary-suites
 make unit-all
+qualification_stage completed ordinary-suites
+qualification_stage started cli-journey
 make client-journey
+qualification_stage completed cli-journey
+qualification_stage started browser-preparation
 .venv/bin/python tools/browser_fixtures.py
 npm --prefix web run build
 npm --prefix web run typecheck:e2e
 make client-keystores
+qualification_stage completed browser-preparation
+qualification_stage started browser-journeys
 (cd web && npx playwright test --reporter=json > ../deployments/current-browser-results.json)
+qualification_stage completed browser-journeys
