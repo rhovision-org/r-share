@@ -1,0 +1,19 @@
+// Native current ERTP Nat replies are brand-tagged; expose only the verified
+// scalar at a caller's existing numeric boundary. Never accept an untagged value.
+contract nativeNat(@expectedBrand, @reply, ret) = {
+  match reply {
+    (true, (actualBrand, value)) => {
+      if (actualBrand == expectedBrand) {
+        match value {
+          Int => {
+            if (value >= 0) { ret!((true, value)) }
+            else { ret!((false, "amount")) }
+          }
+          _ => { ret!((false, "amount")) }
+        }
+      } else { ret!((false, "brand")) }
+    }
+    (false, reason) => { ret!((false, reason)) }
+    _ => { ret!((false, "amount")) }
+  }
+} |

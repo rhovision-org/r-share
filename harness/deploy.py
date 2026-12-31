@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Submit and read Rholang on the local rholo devnet.
 
-Deploys go through the node's own CLI inside `devnet-bootstrap`, so deploy signing is not
-reimplemented in Python. Reads use the public HTTP API.
+Historical deploys go through the node CLI inside `devnet-bootstrap`. The explicit
+current-D1 qualification mode uses the pinned r-cash verified receipt CLI on a disposable
+loopback chain instead. Reads use the node HTTP API.
 """
 
 from __future__ import annotations
@@ -72,6 +73,8 @@ def write_term(term: str) -> str:
 
 def deploy(term: str, secret: str, phlo_limit: int = PHLO_LIMIT,
            phlo_price: int = PHLO_PRICE, valid_after: int | None = None) -> str:
+    if current_d1_mode():
+        raise DevnetError("current D-1 qualification requires verified deploy_and_wait")
     vabn = height() if valid_after is None else valid_after
     path = write_term(term)
     proc = docker_exec([
@@ -120,7 +123,27 @@ def deploy_result(deploy_id: str, timeout: float = 180.0):
     raise DevnetError(f"deploy {deploy_id}: {variant} {payload}")
 
 
+def current_d1_mode() -> bool:
+    flag = os.environ.get("RSHARE_D1_CURRENT")
+    if flag is None and not (os.environ.get("RSHARE_D1_IDENTITY") or os.environ.get("RSHARE_D1_RCASH")):
+        return False
+    if flag != "1":
+        raise DevnetError("current D-1 qualification flags are incomplete or invalid")
+    return True
+
+
 def deploy_and_wait(term: str, secret: str, **kwargs):
+    if current_d1_mode():
+        from current_d1 import QualificationError, deploy_verified
+        try:
+            return deploy_verified(
+                term, secret, node=NODE, shard=SHARD, keys=keys_path(),
+                phlo_limit=kwargs.pop("phlo_limit", PHLO_LIMIT),
+                phlo_price=kwargs.pop("phlo_price", PHLO_PRICE),
+                **kwargs,
+            )
+        except QualificationError as error:
+            raise DevnetError(str(error)) from error
     deploy_id = deploy(term, secret, **kwargs)
     return deploy_id, deploy_result(deploy_id)
 
