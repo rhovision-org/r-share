@@ -13,10 +13,9 @@ from pathlib import Path
 
 import actors
 from assertions import expect, expect_ok, one
-from booking_fixture import booking_term, dummy_bond
+from market_fixture import started
 from preflight import require_devnet
 
-import deploy as node
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,41 +46,13 @@ def vector_checks() -> None:
 KINDS = ("lodging", "event", "bike", "car", "robot")
 
 
-def cancel_call() -> str:
-    return (
-        'B!("cancel", *dId, "opC", *out) | '
-        'for (@r <- out) { deployId!(r) }'
-    )
-
-
-def no_show_call() -> str:
-    return (
-        'B!("claimNoShow", *dId, "opN", *out) | '
-        'for (@r <- out) { deployId!(r) }'
-    )
-
-
-def damage_call() -> str:
-    return (
-        'B!("checkIn", *dId, "op1", *c1) | '
-        'for (@r1 <- c1) { match r1 { '
-        '  (true, Nil) => { '
-        '    B!("checkOut", *dId, "op2", *c2) | '
-        '    for (@r2 <- c2) { match r2 { '
-        '      (true, Nil) => { '
-        '        B!("claimDeposit", *dId, "op3", 20, "hash", *c3) | '
-        '        for (@r3 <- c3) { match r3 { '
-        '          (true, Nil) => { B!("resolveDeposit", "op4", *out) | '
-        '                           for (@r <- out) { deployId!(r) } } '
-        '          _ => { deployId!(("claimDeposit", r3)) } '
-        '        } } '
-        '      } '
-        '      _ => { deployId!(("checkOut", r2)) } '
-        '    } } '
-        '  } '
-        '  _ => { deployId!(("checkIn", r1)) } '
-        '} }'
-    )
+def booking(kind: str, branch: str, instant_book: bool, **terms):
+    market = started(
+        f"claims-{kind}-{branch}", kind=kind, instant_book=instant_book,
+        provider="claims-provider", guest="claims-guest", **terms)
+    booked = market.book(market.op("book"))
+    expect_ok(f"{kind} {branch} authentic booking", booked)
+    return market, booked[2]
 
 
 def main() -> int:
@@ -90,30 +61,24 @@ def main() -> int:
         return 2
 
     vector_checks()
-    owner = node.load_keys()["deployer"]["address"]
-    bond = dummy_bond()
-    print(f"  bond {bond}")
-
     for kind in KINDS:
-        cancelled = one(booking_term(
-            bond, owner, False, cancel_call(), kind=kind,
-            cancellation={"fullRefundBeforeBlocks": 0},
-            check_in=1_000_000_000, check_out=1_000_000_001,
-        ))
+        market, uri = booking(kind, "cancel", False, fullRefundBeforeBlocks=0)
+        cancelled = market.cancel(uri, market.op("cancel"))
         expect_ok(f"{kind} noFaultCancellation", cancelled)
 
-        no_show = one(booking_term(
-            bond, owner, True, no_show_call(), kind=kind,
-            cancellation={"noShowBlocks": 0, "disputeWindowBlocks": 10},
-            check_in=0,
-        ))
+        market, uri = booking(
+            kind, "no-show", True, noShowBlocks=0, disputeWindowBlocks=10)
+        market.wait_in()
+        no_show = market.claim_no_show(uri, market.op("claim"))
         expect_ok(f"{kind} noShow", no_show)
 
-        damage = one(booking_term(
-            bond, owner, True, damage_call(), kind=kind,
-            cancellation={"depositReviewBlocks": 1000, "disputeWindowBlocks": 0},
-            check_in=0,
-        ))
+        market, uri = booking(
+            kind, "damage", True, depositReviewBlocks=1000, disputeWindowBlocks=0)
+        market.wait_in()
+        market.check_in(uri, market.op("in"))
+        market.check_out(uri, market.op("out"))
+        market.claim_deposit(uri, market.op("claim"), 20, "hash")
+        damage = market.resolve_deposit(uri, market.op("resolve"))
         expect_ok(f"{kind} buyerUseBreach/damage", damage)
     return 0
 

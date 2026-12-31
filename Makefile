@@ -128,7 +128,9 @@ rcash-install:
 	$(MAKE) -C $(RCASH_DIR) install RHOLO_DIR=$(RHOLO_DIR)
 
 rcash-keys:
-	$(MAKE) -C $(RCASH_DIR) keys RHOLO_DIR=$(RHOLO_DIR)
+	@names=$$($(PY) tools/check_faucet_receipts.py --names) && \
+		cd "$(RCASH_DIR)" && .venv/bin/python tools/keygen.py --out .devnet/keys.json \
+		--names "$$names" --count 0 --faucet
 
 rcash-bootstrap:
 	$(PY) harness/rcash_bootstrap.py --rcash $(RCASH_DIR) --node $(NODE)

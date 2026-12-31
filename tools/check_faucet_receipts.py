@@ -13,6 +13,11 @@ from pathlib import Path
 EXPECTED = {
     "reporter1", "reporter2", "reporter3", "admin1", "admin2", "admin3",
     "sponsor", "sender", "business", "recipient", "ramp",
+    # Explicit actors required by ci's behavioural suites; never real network keys.
+    "key12", "key21", "pause-provider",
+    "lifecycle-provider", "lifecycle-guest",
+    "claims-provider", "claims-guest",
+    "events-provider", "events-guest",
 }
 
 
@@ -27,6 +32,9 @@ def missing_receipts(keys):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv == ["--names"]:
+        print(",".join(sorted(EXPECTED)))
+        return 0
     if len(argv) != 1:
         print("usage: check_faucet_receipts.py KEYS_FILE", file=sys.stderr)
         return 2

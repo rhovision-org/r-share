@@ -88,6 +88,19 @@ class BootstrapTests(unittest.TestCase):
             self.assertNotEqual(*homes)
             self.assertTrue(marker.exists())
 
+    def test_required_behavioural_actors_are_not_optional(self):
+        required = {
+            "key12", "key21", "pause-provider", "lifecycle-provider", "lifecycle-guest",
+            "claims-provider", "claims-guest", "events-provider", "events-guest",
+        }
+        self.assertTrue(required <= EXPECTED)
+        old_defaults = {
+            name: {"funded": True} for name in EXPECTED - required
+        }
+        self.assertEqual(set(missing_receipts(old_defaults)), required)
+        full_fresh_file = {name: {"funded": True} for name in EXPECTED}
+        self.assertEqual(missing_receipts(full_fresh_file), [])
+
     def test_funding_is_fail_closed(self):
         self.assertEqual(set(missing_receipts({})), EXPECTED)
         keys = {name: {"funded": True} for name in EXPECTED}
