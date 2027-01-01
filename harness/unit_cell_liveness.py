@@ -35,7 +35,9 @@ def main() -> int:
     finally:
         restore_component("component:guest-ledger-factory", *original)
 
-    market = started("fault-bond", instant_book=True)
+    # The component rotation finalizes several deploys between setup and book.
+    # This case needs a future slot when the booking reaches the factory.
+    market = started("fault-bond", instant_book=True, slot_lead=300)
     original = rotate_component("component:bond-factory", fake_bond_factory())
     try:
         refused = actors.invoke(

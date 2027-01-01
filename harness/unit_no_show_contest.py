@@ -14,8 +14,11 @@ def main() -> int:
     if not require_devnet("unit-no-show-contest"):
         return 2
 
+    # Booking info and balance are finalized signed reads. Budget enough blocks
+    # to make those observations and still exercise the in-window dispute.
+    window = 48
     market = started("noshow-contest", instant_book=True,
-                     noShowBlocks=0, disputeWindowBlocks=10)
+                     noShowBlocks=0, disputeWindowBlocks=window)
     before = actors.balance(market.guest)
     booked = market.book(market.op("book"))
     expect_ok("book", booked)
@@ -32,7 +35,7 @@ def main() -> int:
     expect("disputed status", info["status"], "noShowDisputed")
     expect_refusal("early resolve", actors.invoke(
         uri, "resolveNoShow", f'"{market.op("early")}"'), "too early")
-    actors.wait_height(info["disputeAtHeight"] + 11)
+    actors.wait_height(info["disputeAtHeight"] + window + 1)
     expect_ok("resolve disputed", actors.invoke(
         uri, "resolveNoShow", f'"{market.op("resolve")}"'))
     info = market.booking_info(uri)
@@ -41,7 +44,7 @@ def main() -> int:
     expect("slot free after refund", market.slot_state()[0], "free")
 
     uncontested = started("noshow-provider", instant_book=True,
-                          noShowBlocks=0, disputeWindowBlocks=10)
+                          noShowBlocks=0, disputeWindowBlocks=window)
     booked = uncontested.book(uncontested.op("book"))
     expect_ok("provider-path book", booked)
     uri = booked[2]
@@ -49,7 +52,7 @@ def main() -> int:
     expect_ok("provider-path claim", uncontested.claim_no_show(
         uri, uncontested.op("claim")))
     info = uncontested.booking_info(uri)
-    actors.wait_height(info["noShowClaimAtHeight"] + 11)
+    actors.wait_height(info["noShowClaimAtHeight"] + window + 1)
     expect_ok("provider-path resolve", actors.invoke(
         uri, "resolveNoShow", f'"{uncontested.op("resolve")}"'))
     expect("provider-path status",

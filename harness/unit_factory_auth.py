@@ -40,6 +40,11 @@ def main() -> int:
         return 2
 
     owner = node.load_keys()["deployer"]["address"]
+    # A fresh shard has no provider from earlier suites. Establish that
+    # prerequisite so the listing check is reached in isolation as well.
+    book = actors.resolve("component:provider-book")
+    expect_ok("register fixture provider", actors.invoke(
+        book, "register", '*dId, {"name": "fixture"}', key="deployer"))
     factory = actors.resolve("component:booking-factory")
     bond = dummy_bond()
     listing_uri = false_listing(owner)
