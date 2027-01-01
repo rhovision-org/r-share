@@ -144,7 +144,24 @@ in {
       } |
 
       contract Bond(@"balance", ret2) = {
-        @escrowPurse!("getCurrentAmount", *ret2)
+        new amountCh in {
+          @escrowPurse!("getCurrentAmount", *amountCh) |
+          for (@result <- amountCh) {
+            match result {
+              (true, (observedBrand, amount)) => {
+                match (observedBrand == brand, amount) {
+                  (true, Int) => {
+                    if (amount >= 0) { ret2!((true, amount)) }
+                    else { ret2!((false, "invalid branded amount")) }
+                  }
+                  _ => { ret2!((false, "invalid branded amount")) }
+                }
+              }
+              (false, reason) => { ret2!((false, reason)) }
+              _ => { ret2!((false, "invalid branded amount")) }
+            }
+          }
+        }
       } |
 
       contract Bond(@"info", ret2) = {
@@ -206,8 +223,8 @@ in {
                                                        payment, *mCh) |
                                               for (@m <- mCh) {
                                                 match m {
-                                                  (true, measured) => {
-                                                    if (measured != expected) {
+                                                  (true, (observedBrand, measured)) => {
+                                                    if ((observedBrand, measured) != (brand, expected)) {
                                                       1/0
                                                     } else {
                                                       new depCh in {

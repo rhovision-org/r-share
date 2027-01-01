@@ -20,7 +20,7 @@ except Exception:  # pragma: no cover - import path when imported as harness.pre
 EXIT_NOT_RUN = 2
 
 
-def devnet_ready() -> tuple[bool, str]:
+def devnet_ready(*, require_finalized: bool = False) -> tuple[bool, str]:
     """Return (ready, reason) for the configured node."""
     try:
         status = node.http_json("GET", f"{node.NODE}/api/v1/status", timeout=10.0)
@@ -33,6 +33,20 @@ def devnet_ready() -> tuple[bool, str]:
     degraded = status.get("degraded")
     if degraded == "critical":
         return False, "degraded: critical"
+    if require_finalized:
+        try:
+            finalized = node.http_json(
+                "GET", f"{node.NODE}/api/last-finalized-block", timeout=10.0
+            )
+        except Exception as error:
+            return False, f"finalized block unavailable: {error}"
+        # The pinned node returns BlockInfo (camelCase blockInfo: LightBlockInfo,
+        # deploys); the block hash is inside that envelope. Legacy clients may
+        # return a flat block. If an envelope exists, require it to be valid.
+        if isinstance(finalized, dict) and "blockInfo" in finalized:
+            finalized = finalized["blockInfo"]
+        if not isinstance(finalized, dict) or not isinstance(finalized.get("blockHash"), str) or not finalized["blockHash"]:
+            return False, "finalized block has no blockHash"
     return True, "ok"
 
 
@@ -45,11 +59,11 @@ def require_devnet(label: str) -> bool:
     return False
 
 
-def wait_for_devnet(timeout: float) -> bool:
-    deadline = time.time() + timeout
+def wait_for_devnet(timeout: float, *, require_finalized: bool = False) -> bool:
+    deadline = time.monotonic() + timeout
     last = "not checked"
-    while time.time() < deadline:
-        ready, last = devnet_ready()
+    while time.monotonic() < deadline:
+        ready, last = devnet_ready(require_finalized=require_finalized)
         if ready:
             print(f"preflight: devnet ready at {node.NODE}")
             return True
@@ -62,10 +76,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--wait", type=float, default=0.0,
                     help="seconds to wait for a healthy devnet")
+    ap.add_argument("--require-finalized", action="store_true",
+                    help="also require a readable finalized block before funding")
     args = ap.parse_args(argv)
     if args.wait:
-        return 0 if wait_for_devnet(args.wait) else EXIT_NOT_RUN
-    ready, reason = devnet_ready()
+        return 0 if wait_for_devnet(args.wait, require_finalized=args.require_finalized) else EXIT_NOT_RUN
+    ready, reason = devnet_ready(require_finalized=args.require_finalized)
     print(f"preflight: {'ready' if ready else 'not run'} — {reason}")
     return 0 if ready else EXIT_NOT_RUN
 

@@ -40,6 +40,70 @@ class DevnetError(RuntimeError):
     pass
 
 
+# Explicit qualification-only mode delegates to the already qualified rail
+# transport. Historical devnet mode remains unchanged; no legacy fallback
+# is available in the current lane.
+def _current_rail():
+    if os.environ.get("RSHARE_CURRENT_RAIL") != "1":
+        return None
+    import importlib.util
+
+    required = {
+        "RCASH_NET": "devnet",
+        "RCASH_REMOTE": "1",
+        "RCASH_REQUIRE_VERIFIED_RECEIPT": "1",
+        "RCASH_NODE": "http://127.0.0.1:40403",
+        "RCASH_SHARD": "/root",
+    }
+    if NODE != required["RCASH_NODE"] or SHARD != required["RCASH_SHARD"]:
+        raise DevnetError("current qualification requires the disposable loopback node")
+    if any(os.environ.get(name) != value for name, value in required.items()):
+        raise DevnetError("current qualification requires the verified rail transport")
+    if (not re.fullmatch(r"[0-9a-fA-F]{64}", os.environ.get("RCASH_GENESIS", ""))
+            or not os.environ.get("RCASH_NETWORK_ID")):
+        raise DevnetError("current qualification requires the reviewed synthetic chain identity")
+    rail = Path(os.environ["RCASH_DIR"]).resolve()
+    sha = subprocess.check_output(["git", "-C", str(rail), "rev-parse", "HEAD"],
+                                  text=True).strip()
+    if sha != "9bcc2121d438bb205e3d44a0fc3e45a2bac22cf1":
+        raise DevnetError(f"current qualification rail revision mismatch: {sha}")
+    spec = importlib.util.spec_from_file_location(
+        "rshare_current_qualified_rail", rail / "tools" / "deploy.py"
+    )
+    if spec is None or spec.loader is None:
+        raise DevnetError("current qualification transport unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_CURRENT_RAIL = _current_rail()
+if _CURRENT_RAIL is not None:
+    # Preserve the qualified transport's error types and original diagnostics.
+    DevnetError = _CURRENT_RAIL.DevnetError
+
+
+def current_pin() -> dict | None:
+    if _CURRENT_RAIL is None:
+        return None
+    return {
+        "networkId": os.environ["RCASH_NETWORK_ID"],
+        "shardId": SHARD,
+        "genesisBlockHash": os.environ["RCASH_GENESIS"],
+    }
+
+
+def deposit_balance_case() -> str:
+    """Decode only the ordinary synthetic fixture's documented receipt shape."""
+    if _CURRENT_RAIL is None:
+        return "(true, balance) => { deployId!([ownerId, balance]) }"
+    return ('(true, (actualBrand, balance)) => { '
+            'match (actualBrand == revBrand, balance) { '
+            '(true, Int) => { if (balance >= 0) { deployId!([ownerId, balance]) } '
+            'else { deployId!((false, "invalid branded amount")) } } '
+            '_ => { deployId!((false, "invalid branded amount")) } } }')
+
+
 def http_json(method: str, url: str, body=None, timeout: float = 30.0):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
@@ -72,6 +136,8 @@ def write_term(term: str) -> str:
 
 def deploy(term: str, secret: str, phlo_limit: int = PHLO_LIMIT,
            phlo_price: int = PHLO_PRICE, valid_after: int | None = None) -> str:
+    if _CURRENT_RAIL is not None:
+        raise DevnetError("use verified deploy_and_wait for current qualification")
     vabn = height() if valid_after is None else valid_after
     path = write_term(term)
     proc = docker_exec([
@@ -121,6 +187,10 @@ def deploy_result(deploy_id: str, timeout: float = 180.0):
 
 
 def deploy_and_wait(term: str, secret: str, **kwargs):
+    if _CURRENT_RAIL is not None:
+        kwargs.setdefault("phlo_limit", PHLO_LIMIT)
+        kwargs.setdefault("phlo_price", PHLO_PRICE)
+        return _CURRENT_RAIL.deploy_and_wait(term, secret, base=NODE, **kwargs)
     deploy_id = deploy(term, secret, **kwargs)
     return deploy_id, deploy_result(deploy_id)
 
@@ -145,6 +215,8 @@ def explore(term: str):
 
 
 def faucet(address: str) -> dict:
+    if _CURRENT_RAIL is not None:
+        return _CURRENT_RAIL.faucet(address, base=NODE)
     return http_json("POST", f"{NODE}/api/v1/faucet", body={"address": address})
 
 

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Shared booking fixture for the lifecycle and claim suites.
+"""Legacy forged booking fixture retained only as a negative factory-origin probe.
 
-The fixture creates a booking through the installed `component:booking-factory` and points
-its Bond at a stub that accepts the single payout. It is a state-machine fixture: it does
-not exercise slots or ERTP conservation.
+Positive lifecycle/claims/events now use authenticated market_fixture bookings. The
+production factory must reject this unregistered fake listing and stub Bond.
 """
 
 from __future__ import annotations

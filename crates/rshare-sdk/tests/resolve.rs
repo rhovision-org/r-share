@@ -118,3 +118,34 @@ async fn surfaces_a_designed_refusal() {
         other => panic!("expected refusal, got {other:?}"),
     }
 }
+
+#[test]
+fn signer_requires_reviewed_chain_identity_and_cannot_switch_shards() {
+    let unpinned = Manifest::from_json(r#"{"root_uri":"rho:id:root123"}"#).unwrap();
+    let key = rcash_chain::KeyPair::generate().unwrap();
+    assert!(Client::new("http://node.test", unpinned.clone(), key).is_err());
+    assert!(Client::reader("http://node.test", unpinned).is_ok());
+
+    let pinned = Manifest::from_json(
+        &json!({
+            "root_uri": "rho:id:root123",
+            "chain_identity": {
+                "networkId": "fixture",
+                "shardId": "/fixture",
+                "genesisBlockHash": "ab".repeat(32)
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let key = rcash_chain::KeyPair::generate().unwrap();
+    let mut client = Client::new("http://node.test", pinned.clone(), key).unwrap();
+    assert_eq!(client.shard(), "/fixture");
+    let original_phlo = client.phlo();
+    assert!(client.set_network("/other", 1, 1).is_err());
+    assert_eq!(client.manifest(), &pinned);
+    assert_eq!(client.shard(), "/fixture");
+    assert_eq!(client.phlo(), original_phlo);
+    client.set_network("/fixture", 123, 2).unwrap();
+    assert_eq!(client.phlo(), (123, 2));
+}

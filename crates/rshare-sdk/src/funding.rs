@@ -38,16 +38,39 @@ const FUND_TERM: &str = r#"new rl(`rho:registry:lookup`), paymentsCh, accountCh,
                     @revIssuer!("makeEmptyPurse", *purseCh) |
                     for (@(true, purse) <- purseCh) {
                       @purse!("revFund", *deployerId, __AMOUNT__, *fundCh) |
-                      for (@_ <- fundCh) {
-                        @purse!("withdraw", (revBrand, __AMOUNT__), *wdCh) |
-                        for (@(true, payment) <- wdCh) {
-                          @facet!("deposit", payment, *depCh) |
-                          for (@d <- depCh) {
-                            match d {
-                              (true, balance) => { deployId!((true, ownerId, balance)) }
-                              _ => { deployId!(d) }
+                      for (@funded <- fundCh) {
+                        match funded {
+                          (true, (fundBrand, __AMOUNT__)) => {
+                            if (fundBrand != revBrand) { 1/0 }
+                            else {
+                              @purse!("withdraw", (revBrand, __AMOUNT__), *wdCh) |
+                              for (@withdrawn <- wdCh) {
+                                match withdrawn {
+                                  (true, payment) => {
+                                    @facet!("deposit", payment, *depCh) |
+                                    for (@d <- depCh) {
+                                      match d {
+                                        (true, (depositBrand, balance)) => {
+                                          match (depositBrand == revBrand, balance) {
+                                            (true, Int) => {
+                                              if (balance >= __AMOUNT__) {
+                                                deployId!((true, ownerId, balance))
+                                              } else { 1/0 }
+                                            }
+                                            _ => { 1/0 }
+                                          }
+                                        }
+                                        _ => { 1/0 }
+                                      }
+                                    }
+                                  }
+                                  _ => { 1/0 }
+                                }
+                              }
                             }
                           }
+                          (false, _) => { deployId!(funded) }
+                          _ => { 1/0 }
                         }
                       }
                     }
@@ -102,6 +125,25 @@ const WITHDRAW_TERM: &str = r#"new rl(`rho:registry:lookup`), paymentsCh, accoun
   }
 }"#;
 
+// The on-chain term validates the native REV brand before exposing a scalar.
+// A deposit returns the new total, which can exceed this deposit on a funded account.
+fn funding_balance(reply: &RhoValue, expected_owner: &str, amount: i64) -> Result<i64> {
+    let values = wire::decode_reply(reply)?;
+    let [owner, balance] = values.as_slice() else {
+        return Err(SdkError::decode("fund", "reply", DecodeKind::WrongType));
+    };
+    if owner.as_str() != Some(expected_owner) {
+        return Err(SdkError::decode("fund", "ownerId", DecodeKind::OutOfRange));
+    }
+    let balance = balance
+        .as_int()
+        .ok_or_else(|| SdkError::decode("fund", "balance", DecodeKind::WrongType))?;
+    if balance < amount {
+        return Err(SdkError::decode("fund", "balance", DecodeKind::OutOfRange));
+    }
+    Ok(balance)
+}
+
 impl Client {
     /// Ask the devnet faucet for native REV. The node's faucet route exists only in dev
     /// mode with a funded deployer key.
@@ -119,16 +161,13 @@ impl Client {
         let term = FUND_TERM
             .replace("__PAYMENTS__", payments.uri.as_str())
             .replace("__AMOUNT__", &amount.to_string());
+        let owner = self.address()?;
         let receipt = wire::deploy_receipt(&self.inner, &term).await?;
         let reply = receipt
             .reply
-            .clone()
+            .as_ref()
             .ok_or_else(|| SdkError::decode("fund", "reply", DecodeKind::Missing))?;
-        let values = wire::decode_reply(&reply)?;
-        let balance = values
-            .get(1)
-            .and_then(RhoValue::as_int)
-            .ok_or_else(|| SdkError::decode("fund", "balance", DecodeKind::WrongType))?;
+        let balance = funding_balance(reply, &owner, amount)?;
         Ok(Write {
             value: balance,
             receipt,
@@ -165,5 +204,46 @@ impl Client {
             value: remaining,
             receipt,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_funding_checks_both_brands_before_returning_a_total() {
+        assert!(FUND_TERM.contains("fundBrand != revBrand"));
+        assert!(FUND_TERM.contains("depositBrand == revBrand"));
+        assert!(FUND_TERM.contains("balance >= __AMOUNT__"));
+        let reply = RhoValue::Tuple(vec![
+            RhoValue::Bool(true),
+            RhoValue::Str("actor".into()),
+            RhoValue::Int(1037),
+        ]);
+        assert_eq!(funding_balance(&reply, "actor", 37).unwrap(), 1037);
+        assert!(funding_balance(&reply, "other", 37).is_err());
+        assert!(funding_balance(&reply, "actor", 1038).is_err());
+    }
+
+    #[test]
+    fn incomplete_or_unchecked_amounts_cannot_succeed() {
+        let ok = RhoValue::Bool(true);
+        let owner = RhoValue::Str("actor".into());
+        let total = RhoValue::Int(37);
+        for values in [
+            vec![ok.clone(), owner.clone()],
+            vec![ok.clone(), owner.clone(), RhoValue::Bool(true)],
+            vec![ok.clone(), owner.clone(), RhoValue::Int(-1)],
+            vec![
+                ok.clone(),
+                owner.clone(),
+                RhoValue::Tuple(vec![total.clone()]),
+            ],
+            vec![ok, owner, total.clone(), total],
+            vec![RhoValue::Bool(false), RhoValue::Str("insufficient".into())],
+        ] {
+            assert!(funding_balance(&RhoValue::Tuple(values), "actor", 37).is_err());
+        }
     }
 }

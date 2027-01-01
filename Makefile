@@ -128,7 +128,9 @@ rcash-install:
 	$(MAKE) -C $(RCASH_DIR) install RHOLO_DIR=$(RHOLO_DIR)
 
 rcash-keys:
-	$(MAKE) -C $(RCASH_DIR) keys RHOLO_DIR=$(RHOLO_DIR)
+	@names=$$($(PY) tools/check_faucet_receipts.py --names) && \
+		cd "$(RCASH_DIR)" && .venv/bin/python tools/keygen.py --out .devnet/keys.json \
+		--names "$$names" --count 0 --faucet
 
 rcash-bootstrap:
 	$(PY) harness/rcash_bootstrap.py --rcash $(RCASH_DIR) --node $(NODE)
@@ -274,8 +276,8 @@ client-journey: client-fixtures
 
 client-keystores:
 	mkdir -p .devnet/keystores
-	cargo run -q -p rshare-cli -- keystore encrypt --name admin1 --password e2e-admin-password --out .devnet/keystores/admin1.json
-	cargo run -q -p rshare-cli -- keystore encrypt --name admin2 --password e2e-admin-password --out .devnet/keystores/admin2.json
+	cargo run -q -p rshare-cli -- --json keystore encrypt --name admin1 --password e2e-admin-password --out .devnet/keystores/admin1.json > .devnet/keystores/admin1.address.json
+	cargo run -q -p rshare-cli -- --json keystore encrypt --name admin2 --password e2e-admin-password --out .devnet/keystores/admin2.json > .devnet/keystores/admin2.address.json
 
 web-test:
 	cd web && npm test

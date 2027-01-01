@@ -26,7 +26,7 @@ def main() -> int:
         expect_refusal(f"absent {key}", actors.invoke(
             root_uri(), "resolve", f'"{key}", 1'), "unknown component")
 
-    market = market_fixture.Market("safedefault").setup()
+    market = market_fixture.Market("safedefault", slot_lead=300).setup()
     booked = market.book(market.op("safe-book"))
     info = market.booking_info(booked[2])
     expect("plain deposit", info.get("deposit"), market.deposit)

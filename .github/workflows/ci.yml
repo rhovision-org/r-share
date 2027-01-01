@@ -19,6 +19,7 @@ jobs:
       - run: make venv
       - run: make spec-check
       - run: make audit-check
+      - run: .venv/bin/python -m unittest discover -s tests -p 'test_devnet_bootstrap.py' -v
 
   formal:
     runs-on: ubuntu-latest
@@ -47,7 +48,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: dtolnay/rust-toolchain@1.95.0
+      - name: Install pinned Rust in a fresh job-local rustup home
+        run: bash tools/ci_install_rust.sh parse
       - name: Install protobuf compiler for the node parser build
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - run: make venv
@@ -138,19 +140,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: dtolnay/rust-toolchain@1.95.0
+      - name: Install pinned Rust in a fresh job-local rustup home
+        run: bash tools/ci_install_rust.sh devnet
       - name: r-share harness dependencies
         run: make venv
       - name: r-cash harness dependencies
         run: make -C "$RCASH_DIR" venv
       - name: Build the rholo devnet image
         run: make -C "$RCASH_DIR" image RHOLO_DIR="$RHOLO_DIR"
-      - name: Start the devnet and wait for health
+      - name: Start the devnet and wait for finalized-state readiness
         run: |
           make devnet
-          make devnet-wait
-      - name: Generate r-cash devnet keys
-        run: make rcash-keys
+          .venv/bin/python harness/preflight.py --wait 300 --require-finalized
+      - name: Generate and verify fresh r-cash devnet keys
+        run: |
+          test ! -e "$RCASH_DIR/.devnet/keys.json"
+          make rcash-keys
+          .venv/bin/python tools/check_faucet_receipts.py "$RCASH_DIR/.devnet/keys.json"
       - name: Bootstrap the r-cash rail
         run: make rcash-bootstrap
       - name: Install r-share

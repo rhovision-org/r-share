@@ -51,7 +51,7 @@
       "contracts": 35
     },
     "15_bond.rho": {
-      "bytes": 4905,
+      "bytes": 5361,
       "depth": 32,
       "contracts": 6
     },
@@ -101,12 +101,12 @@
       "contracts": 32
     },
     "40_payments.rho": {
-      "bytes": 6447,
+      "bytes": 6490,
       "depth": 23,
       "contracts": 6
     },
     "41_hold_deposit.rho": {
-      "bytes": 7653,
+      "bytes": 7696,
       "depth": 38,
       "contracts": 9
     }

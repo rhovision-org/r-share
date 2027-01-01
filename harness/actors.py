@@ -200,7 +200,7 @@ new rl(`rho:registry:lookup`), rootCh, afCh, ac, oCh, fCh, bCh,
                         @facet!("deposit", payment, *depCh) |
                         for (@d <- depCh) {{
                           match d {{
-                            (true, balance) => {{ deployId!([ownerId, balance]) }}
+                            {node.deposit_balance_case()}
                             _ => {{ deployId!(d) }}
                           }}
                         }}

@@ -56,10 +56,15 @@ r-share's `component:payments` adapter (`ensureAccount`, `accountOf`, `depositFa
 
 ## Compatibility
 
-The Rust client pins r-cash `49b441d`, which pins rholo `841cb84`. The r-share devnet is
-built from rholo `e2d073d`. Deploy encoding and the wire API are stable across those
-revisions; `doctor` records the node version and the campaign records the pair. This is a
-tested compatibility claim, not a formal refinement.
+The historical evidence used r-cash `49b441d` (SDK and rail) and rholo `e2d073d`.
+The reviewed current D-1 transport uses r-cash SDK `9ab393a`, with the exact
+network, shard and genesis binding and verified finalized inclusion. The draft
+safe-profile qualification installs r-cash `9bcc212` on the archived Rholo
+`54bcb4c` runtime. Transport/core/chain sources are unchanged between those
+r-cash revisions; the client's unused typed v4 operations are separate.
+The combined current application run remains a qualification gate.
+Historical transport and browser results are not current application acceptance,
+and none is a formal refinement or a public deployment claim.
 
 ## Tests
 

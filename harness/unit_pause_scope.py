@@ -44,7 +44,12 @@ def main() -> int:
 
     keys = actors.keys()
     admin = actors.resolve("component:admin")
-    market = started("pause-scope", instant_book=True)
+    # Dedicated fresh devnet provider prevents prior suites exhausting precharge.
+    market = started("pause-scope", instant_book=True, provider="pause-provider")
+    actors.ensure_account(market.provider)
+    actors.fund(market.provider, 10)
+    # Prove the actual 10M deploy precharge is available before exercising pause.
+    one(actors.PING, key=market.provider, phlo_limit=10_000_000)
     pause_nonce = actors.admin_nonce_read() + 1
     expect_ok("global pause", actors.invoke(
         admin, "admin",

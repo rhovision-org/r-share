@@ -50,8 +50,12 @@ production-safe, and no SDK/CLI/web cover surface is exposed.
 
 ## Status
 
-Devnet-only, unaudited, and pinned to r-cash v0.5 at commit `49b441d`. Do not put real value
-on it.
+Devnet-only and unaudited. The historical campaigns below use r-cash v0.5 at commit
+`49b441d`. The current safe-profile draft qualification combines the reviewed SDK
+transport at `9ab393a` with the exact installed r-cash candidate `9bcc212` and
+Rholo runtime `54bcb4c` in a disposable loopback-only environment. That combined
+runtime qualification remains a gate, not a production-readiness claim. Do not put
+real value on it.
 
 The 14 safe install terms build, measure and parse with the target node's own parser;
 `make spec-check` passes. On 2026-11-03 a fresh devnet built from rholo `e2d073d` with
